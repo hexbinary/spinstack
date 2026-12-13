@@ -15,6 +15,9 @@ confidence-threshold = 0.8
 allow = [
     "Apache-2.0",
     "MIT",
+    # unicode-ident (via proc-macro2, used by every derive macro: serde,
+    # thiserror, tokio): its Unicode data tables are under this license.
+    "Unicode-3.0",
 ]
 
 [bans]

@@ -81,7 +81,9 @@ jobs:
       - uses: taiki-e/install-action@062d82859d20a0f57c83c675991076a8024f2d02 # v2.91.1
         with:
           tool: cargo-hack
-      - run: cargo hack check --locked --each-feature --no-dev-deps
+      # No --locked here: --no-dev-deps drops the dev-dependencies, which
+      # changes the lockfile while it runs. cargo-hack restores both after.
+      - run: cargo hack check --each-feature --no-dev-deps
 
   msrv:
     # Builds with the oldest Rust that Cargo.toml's `rust-version` promises.

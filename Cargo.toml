@@ -12,8 +12,18 @@ categories = ["api-bindings", "web-programming::http-client"]
 publish = false
 
 [dependencies]
+base64 = "0.23.1"
+jiff = { version = "1.1.1", default-features = false, features = ["std", "serde"] }
+secrecy = "0.10.3"
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = "1.0.157"
+thiserror = "2.0.21"
+tokio = { version = "1.54.2", default-features = false, features = ["sync", "rt"] }
+zeroize = "1.9.2"
 
 [dev-dependencies]
+tempfile = "3.27.0"
+tokio = { version = "1.54.2", default-features = false, features = ["macros", "rt", "time"] }
 
 [package.metadata.docs.rs]
 all-features = true

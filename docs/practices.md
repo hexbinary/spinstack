@@ -84,9 +84,20 @@ token. The bar is high.
 
 **Direct dependencies**
 
-| Crate | Why | Status |
+| Crate | Why | Features |
 |---|---|---|
-| _none yet_ | | |
+| `thiserror` | Derives `std::error::Error` and `Display` for our error enums; compiles away, nothing at runtime. | default |
+| `serde` | (De)serialization framework every JSON crate builds on. | `derive` |
+| `serde_json` | JSON: Peloton's responses, the class token payload, the token file. | default |
+| `secrecy` | Wraps tokens and passwords so `Debug` prints `[REDACTED]` and memory is wiped on drop (ADR-0001 §5). | default |
+| `zeroize` | Wipes the serialized token buffers the token file is read from and written with. Already in the tree via `secrecy`. | default |
+| `base64` | Encodes and decodes the gateway's class tokens; PKCE later. | default |
+| `jiff` | Timestamps (token expiry; workout times later). Chosen over `chrono` as octocrab did: correct time zone handling, actively developed. | `std`, `serde` only (no time zone database yet) |
+| `tokio` | Async mutex (one refresh at a time) and the blocking pool for file I/O. reqwest needs tokio anyway. | `sync`, `rt` |
+
+Dev-only (tests; never shipped to users): `tokio` (`macros`, `time`) for
+`#[tokio::test]` and timeouts; `tempfile` for throwaway directories in the
+token-file tests.
 
 ### The HTTP question
 

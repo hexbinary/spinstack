@@ -224,10 +224,18 @@ async fn check_classes(
 /// graph in each discipline.
 async fn decode_everything(client: &Client) -> Result<(), Box<dyn std::error::Error>> {
     let mut newest: BTreeMap<String, (usize, spinstack::ids::WorkoutId)> = BTreeMap::new();
+    let me = client.user_id().await?;
+    let (mut total, mut own, mut no_owner) = (0, 0, 0);
     let mut page_number = 0;
     loop {
         let page = client.workouts(page_number, 50).await?;
         for workout in &page.workouts {
+            total += 1;
+            match &workout.user_id {
+                Some(owner) if *owner == me => own += 1,
+                Some(_) => {}
+                None => no_owner += 1,
+            }
             let discipline = workout
                 .fitness_discipline
                 .clone()
@@ -243,6 +251,9 @@ async fn decode_everything(client: &Client) -> Result<(), Box<dyn std::error::Er
         page_number += 1;
     }
     println!("all workouts: {} pages of 50 decoded", page_number + 1);
+    // workout() and performance_graph() refuse a workout that does not
+    // name this account as its owner.
+    println!("  owner: {own} of {total} name this account; {no_owner} name no owner");
     for (discipline, (count, id)) in &newest {
         let graph = client.performance_graph(id, 5).await?;
         let metrics: Vec<String> = graph

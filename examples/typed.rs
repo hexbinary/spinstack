@@ -8,6 +8,8 @@
 //! export SPINSTACK_CLIENT_ID=...  SPINSTACK_USER_AGENT=...
 //! export SPINSTACK_TOKEN_FILE=~/.config/spinstack/tokens.json
 //! cargo run --example typed
+//! # Every workout on the account, and a performance graph per discipline:
+//! cargo run --example typed -- --all
 //! ```
 //!
 //! The names of fields spinstack does not model are logged through
@@ -15,6 +17,7 @@
 
 #![allow(clippy::print_stdout, clippy::print_stderr)]
 
+use std::collections::BTreeMap;
 use std::process::ExitCode;
 
 use spinstack::Client;
@@ -96,6 +99,59 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
             metric.values.len(),
         );
     }
+    print_graph_slugs(&graph);
+
+    if std::env::args().any(|arg| arg == "--all") {
+        decode_everything(&client).await?;
+    }
+    Ok(())
+}
+
+/// Decodes every page of workouts, then the newest workout's performance
+/// graph in each discipline.
+async fn decode_everything(client: &Client) -> Result<(), Box<dyn std::error::Error>> {
+    let mut newest: BTreeMap<String, (usize, spinstack::ids::WorkoutId)> = BTreeMap::new();
+    let mut page_number = 0;
+    loop {
+        let page = client.workouts(page_number, 50).await?;
+        for workout in &page.workouts {
+            let discipline = workout
+                .fitness_discipline
+                .clone()
+                .unwrap_or_else(|| "?".to_owned());
+            newest
+                .entry(discipline)
+                .and_modify(|(count, _)| *count += 1)
+                .or_insert((1, workout.id.clone()));
+        }
+        if !page.show_next || page.workouts.is_empty() {
+            break;
+        }
+        page_number += 1;
+    }
+    println!("all workouts: {} pages of 50 decoded", page_number + 1);
+    for (discipline, (count, id)) in &newest {
+        let graph = client.performance_graph(id, 5).await?;
+        let metrics: Vec<String> = graph
+            .metrics
+            .iter()
+            .map(|m| {
+                let gaps = m.values.iter().filter(|v| v.is_none()).count();
+                format!("{}({gaps} gaps)", m.slug)
+            })
+            .collect();
+        println!(
+            "  {discipline:<12} {count:>3} workouts; newest graph: {} samples, {} segments, targets {}, metrics [{}]",
+            graph.seconds_since_pedaling_start.len(),
+            graph.segments.len(),
+            yes(graph.target_metrics_performance_data.is_some()),
+            metrics.join(", "),
+        );
+    }
+    Ok(())
+}
+
+fn print_graph_slugs(graph: &spinstack::PerformanceGraph) {
     let slugs = |list: &[spinstack::performance::Summary]| {
         list.iter()
             .map(|s| s.slug.as_str())
@@ -104,7 +160,6 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
     };
     println!("  summaries: {}", slugs(&graph.summaries));
     println!("  averages:  {}", slugs(&graph.average_summaries));
-    Ok(())
 }
 
 fn env(name: &str) -> Result<String, String> {

@@ -10,6 +10,8 @@
 use std::fmt;
 use std::path::{Path, PathBuf};
 
+use base64::Engine as _;
+use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use jiff::Timestamp;
 use secrecy::{ExposeSecret as _, SecretString};
 use security_framework::passwords::{
@@ -76,18 +78,14 @@ impl KeychainStore {
         state_dir: impl Into<PathBuf>,
     ) -> Self {
         let (service, account) = (service.into(), account.into());
-        // The state files are named after the item, made safe as a file
-        // name; the token file itself is never written.
-        let name: String = format!("keychain-{service}-{account}")
-            .chars()
-            .map(|c| {
-                if c.is_ascii_alphanumeric() || c == '-' {
-                    c
-                } else {
-                    '_'
-                }
-            })
-            .collect();
+        // The state files are named after the item. base64url keeps the
+        // name safe as a file name and loses nothing, so two items never
+        // share a lock or a cooldown; the NUL separator cannot appear in
+        // either part's text, so ("a-b", "c") and ("a", "b-c") differ.
+        let name = format!(
+            "keychain-{}",
+            URL_SAFE_NO_PAD.encode(format!("{service}\0{account}"))
+        );
         let state = FileStore::new(state_dir.into().join(name));
         Self {
             service,
@@ -302,13 +300,32 @@ mod tests {
 
     #[test]
     fn state_file_names_are_safe_and_distinct() {
-        let a = KeychainStore::new("my-app", "rider@example.test", "/tmp/x");
-        let b = KeychainStore::new("my-app", "other/../rider", "/tmp/x");
-        assert_eq!(
-            a.state_path(),
-            Path::new("/tmp/x/keychain-my-app-rider_example_test")
-        );
-        assert_eq!(b.state_path().parent(), Some(Path::new("/tmp/x")));
-        assert_ne!(a.state_path(), b.state_path());
+        let dir = Path::new("/tmp/x");
+        let paths: Vec<PathBuf> = [
+            ("my-app", "rider@example.test"),
+            ("my-app", "other/../rider"),
+            // Pairs a lossy name would merge.
+            ("my-app", "j.doe@example.test"),
+            ("my-app", "j_doe@example.test"),
+            ("a-b", "c"),
+            ("a", "b-c"),
+        ]
+        .into_iter()
+        .map(|(service, account)| {
+            KeychainStore::new(service, account, dir)
+                .state_path()
+                .to_owned()
+        })
+        .collect();
+        for (i, path) in paths.iter().enumerate() {
+            assert_eq!(path.parent(), Some(dir), "{path:?}");
+            let name = path.file_name().unwrap().to_str().unwrap();
+            assert!(
+                name.bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_'),
+                "{name}"
+            );
+            assert!(!paths[..i].contains(path), "{path:?} shared");
+        }
     }
 }

@@ -50,8 +50,23 @@ impl PasswordSource {
 
 impl fmt::Debug for PasswordSource {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.debug_struct("PasswordSource")
-            .field("username", &self.username)
-            .finish_non_exhaustive()
+        // The username is often an email address: personal data, left out
+        // of output that ends up in logs (ADR-0002 §6).
+        f.debug_struct("PasswordSource").finish_non_exhaustive()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn debug_shows_neither_the_username_nor_the_password() {
+        let source = PasswordSource::new("rider@example.test", || {
+            Ok(SecretString::from("synthetic-password"))
+        });
+        let shown = format!("{source:?}");
+        assert!(!shown.contains("rider"), "{shown}");
+        assert!(!shown.contains("synthetic"), "{shown}");
     }
 }

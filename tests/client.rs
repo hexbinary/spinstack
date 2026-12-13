@@ -784,3 +784,73 @@ async fn a_zero_cooldown_turns_it_off() {
         assert!(matches!(err, Error::LoginRejected), "{err:?}");
     }
 }
+
+#[tokio::test]
+async fn a_rate_limited_unattended_login_pauses_further_attempts_too() {
+    let server = MockServer::start().await;
+    let store = TestStore::holding(expiring("access-1", "refresh-1"));
+    mount_dead_refresh(&server).await;
+    Mock::given(method("GET"))
+        .and(path("/authorize"))
+        .respond_with(
+            ResponseTemplate::new(302)
+                .insert_header("location", "/login?state=auth0-state")
+                .insert_header("set-cookie", "_csrf=csrf-1; Path=/"),
+        )
+        .mount(&server)
+        .await;
+    Mock::given(method("GET"))
+        .and(path("/login"))
+        .respond_with(ResponseTemplate::new(200))
+        .mount(&server)
+        .await;
+    // Auth0's answer when it is close to locking the account.
+    Mock::given(method("POST"))
+        .and(path("/usernamepassword/login"))
+        .respond_with(ResponseTemplate::new(429))
+        .expect(1)
+        .mount(&server)
+        .await;
+    let calls = Arc::new(AtomicUsize::new(0));
+    let client = builder(&server, &store)
+        .password(password_source(&calls))
+        .build()
+        .unwrap();
+
+    let err = client.me().await.unwrap_err();
+    assert!(matches!(err, Error::RateLimited { .. }), "{err:?}");
+    let err = client.me().await.unwrap_err();
+    assert!(matches!(err, Error::LoginCoolingDown { .. }), "{err:?}");
+    assert_eq!(calls.load(Ordering::SeqCst), 1);
+}
+
+#[tokio::test]
+async fn a_call_dropped_during_a_refresh_still_saves_the_rotated_tokens() {
+    let server = MockServer::start().await;
+    let store = TestStore::holding(expiring("access-1", "refresh-1"));
+    refresh_with("refresh-1")
+        .respond_with(token_body("access-2", "refresh-2").set_delay(Duration::from_millis(300)))
+        .expect(1)
+        .mount(&server)
+        .await;
+    me_with("access-2")
+        .respond_with(ResponseTemplate::new(200).set_body_json(me_body()))
+        .mount(&server)
+        .await;
+    let client = client(&server, &store);
+
+    // The caller gives up while Auth0 is answering the refresh.
+    let gave_up = tokio::time::timeout(Duration::from_millis(50), client.me()).await;
+    assert!(gave_up.is_err());
+
+    // The refresh finishes anyway, and its tokens are saved.
+    tokio::time::timeout(Duration::from_secs(5), async {
+        while store.refresh().as_deref() != Some("refresh-2") {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .expect("the rotated tokens were never saved");
+    // The next call uses them without refreshing again.
+    client.me().await.unwrap();
+}

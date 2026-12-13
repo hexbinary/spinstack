@@ -638,9 +638,17 @@ impl Client {
             let page = page.to_string();
             let query = [("limit", limit.as_str()), ("page", page.as_str())];
             let batch: InstructorPage = decode::typed(&self.get(&url, &query).await?)?;
-            let done = !batch.show_next || batch.data.is_empty();
-            all.extend(batch.data);
-            if done {
+            let before = all.len();
+            let more = batch.show_next;
+            for instructor in batch.data {
+                if !all.iter().any(|seen: &Instructor| seen.id == instructor.id) {
+                    all.push(instructor);
+                }
+            }
+            // A page that brings no one new ends it too: a server that
+            // ignores `page` and keeps saying there is more would
+            // otherwise be asked forever.
+            if !more || all.len() == before {
                 break;
             }
         }

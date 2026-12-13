@@ -197,6 +197,27 @@ async fn instructors_are_read_across_pages() {
 }
 
 #[tokio::test]
+async fn instructor_paging_stops_when_a_page_brings_no_one_new() {
+    let server = MockServer::start().await;
+    // A server that ignores `page` and always says there is more.
+    let mut page = fixture("instructors_page_0.json");
+    page["show_next"] = json!(true);
+    Mock::given(method("GET"))
+        .and(path("/api/instructor"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(page.clone()))
+        .expect(2)
+        .mount(&server)
+        .await;
+
+    let instructors =
+        tokio::time::timeout(Duration::from_secs(5), client(&server).await.instructors())
+            .await
+            .expect("paging did not stop")
+            .unwrap();
+    assert_eq!(instructors.len(), page["data"].as_array().unwrap().len());
+}
+
+#[tokio::test]
 async fn filters_decode_with_numeric_values_as_text() {
     let server = MockServer::start().await;
     Mock::given(path("/api/ride/filters"))

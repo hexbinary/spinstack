@@ -6,6 +6,12 @@ observation with its date rather than rewriting the old one.
 
 `examples/writes.rs` re-checks items 1 to 4 and restores the account.
 
+**Re-checked through the command line, 2026-12-13:** items 1 and 2 (a
+class appended, then a two-class Stack restored exactly by emptying it
+and adding each class), 5 and 6, and 7a (a move, then a move back, each
+reading back at the requested second under a new id). Every write left
+the account as it was found.
+
 ## The Stack
 
 1. **`addClassToStack` appends.** The class goes to the end; the classes

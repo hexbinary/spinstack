@@ -10,8 +10,9 @@ bookmarks. Async, typed, and careful with your credentials.
 > to. Peloton has no public API for individuals; the endpoints used here are
 > undocumented and can change or disappear at any time.
 
-**Status:** pre-release, not on crates.io yet. Every method below has been
-run against a real account (December 2026).
+**Status:** pre-release, not on crates.io yet. Every method below, and
+every command of the `spinstack` command line, has been run against a real
+account (December 2026).
 
 ```toml
 [dependencies]
@@ -36,6 +37,26 @@ tokio = { version = "1", features = ["macros", "rt"] }
 the account does not show is `Error::NotReflected`, and a refusal the
 gateway encodes as an error type (`CannotScheduleClassError`, ...) is
 `Error::Refused`, never success.
+
+## Command line
+
+`spinstack-cli` puts the library behind one command, `spinstack`, made
+for AI agents first and people second. Its output is JSON when piped, with
+a short default set of fields and `--fields` for more. Failures are one
+JSON object with a fixed exit code. `spinstack schema` describes every
+command. Writes are marked everywhere, can be rehearsed with `--dry-run`,
+are logged, and print the command that undoes them. It runs on macOS and
+Linux.
+
+```sh
+cargo install --locked --git https://github.com/hexbinary/spinstack spinstack-cli
+spinstack auth login --username you@example.com --client-id <id> --user-agent "<UA>"
+spinstack workouts list --limit 5 --fields id,start_time,ride.title
+```
+
+All of it is in [cli/README.md](https://github.com/hexbinary/spinstack/blob/main/cli/README.md),
+and the design in
+[ADR-0003](https://github.com/hexbinary/spinstack/blob/main/docs/adr/0003-agent-friendly-cli.md).
 
 ## Quick start
 
@@ -200,7 +221,9 @@ your data:
 | `writes` | a round trip through the Stack, schedule and bookmarks that restores everything (needs an explicit flag) |
 | `probe` | reads gateway operations' shapes from validation errors; changes nothing |
 
-Each documents its environment variables at the top of its file.
+Each documents its environment variables at the top of its file. The
+command line is checked live by hand the same way: reads, then each write
+with `--dry-run`, for real, and its printed `undo`.
 
 ## Minimum Rust version, and dependencies
 
@@ -224,7 +247,11 @@ hosts are plain ASCII, so spinstack works either way.
 make tools          # once: cargo-nextest, cargo-deny, cargo-hack
 make check          # fmt, clippy, tests, docs, cargo-deny: what CI runs
 make keychain-test  # macOS, in a login session: the Keychain store's tests
+make linux-check    # `make check` on Linux, in a container (podman or docker)
 ```
+
+CI runs every check on Linux, and clippy and the tests on macOS as well.
+Linux from a Mac: [docs/linux.md](https://github.com/hexbinary/spinstack/blob/main/docs/linux.md).
 
 How the project is set up and why:
 [docs/practices.md](https://github.com/hexbinary/spinstack/blob/main/docs/practices.md).

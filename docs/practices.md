@@ -92,7 +92,7 @@ token. The bar is high.
 | `secrecy` | Wraps tokens and passwords so `Debug` prints `[REDACTED]` and memory is wiped on drop (ADR-0001 §5). | default |
 | `zeroize` | Wipes the serialized token buffers the token file is read from and written with. Already in the tree via `secrecy`. | default |
 | `base64` | The gateway's class tokens; PKCE values (base64url). | default |
-| `jiff` | Timestamps (token expiry; workout times later). Chosen over `chrono` as octocrab did: correct time zone handling, actively developed. | `std`, `serde` only (no time zone database yet) |
+| `jiff` | Timestamps: token expiry, workout and schedule times. Chosen over `chrono` as octocrab did: correct time zone handling, actively developed. | `std`, `serde` only (no time zone database: the library deals in instants; the CLI adds the OS's database for `--at`) |
 | `tokio` | Async mutex (one refresh at a time), the blocking pool for file I/O, and timers for pacing and the 429 wait. reqwest needs tokio anyway. | `sync`, `rt`, `time` |
 | `reqwest` | HTTP (ADR-0001 §1). Default features off: no HTTP/2, no charset sniffing, no system proxy lookup. | `rustls` (TLS with the OS's trusted certificates), `json`, `form` (refresh, the login's hidden form). Not `cookies`: ADR-0001 listed it, but the login only needs Auth0's cookies carried back to Auth0, which `auth/cookies.rs` does in about 60 lines; the feature cost 12 crates (`cookie_store`, `publicsuffix`, `time` and their dependencies). |
 | `url` | Building and reading URLs: the authorize URL, redirects, the browser callback. Already in the tree via reqwest. | default |
@@ -108,7 +108,7 @@ takes none of them)
 
 | Crate | Why | Features |
 |---|---|---|
-| `clap` | Arguments, subcommands and help from one definition, which the `schema` command will also be generated from (ADR-0003 §5). Measured: +7 crates with these features, +12 with its defaults (colour, terminal width). `bpaf` (+6) cannot describe its own commands as fully; `lexopt` (+1) would mean writing help and schema by hand. | `std`, `derive`, `help`, `usage`, `error-context`, `suggestions`, `env`; no colour, no wrapping |
+| `clap` | Arguments, subcommands and help from one definition, which the `schema` command is generated from too (ADR-0003 §5). Measured: +7 crates with these features, +12 with its defaults (colour, terminal width). `bpaf` (+6) cannot describe its own commands as fully; `lexopt` (+1) would mean writing help and schema by hand. | `std`, `derive`, `help`, `usage`, `error-context`, `suggestions`, `env`; no colour, no wrapping |
 | `rpassword` | Reads the password at `auth login` without echoing it. +2 crates. | default |
 | `sha2` | Cache file names: a hash of the account and the request, so names reveal neither. Already in the tree (the library's PKCE). | default |
 | `jiff` | As in the library, plus local times for `--at`: the system zone and the OS's zone database. No crate added on macOS or Linux (on Windows `tz-system` adds `windows-link`, and named zones need a bundled database not enabled here). | `std`, `serde`, `tz-system`, `tzdb-zoneinfo` |
@@ -139,7 +139,8 @@ What the tree costs (December 2026, 107 crates in a normal build):
 Dev-only (tests; never shipped to users): `tokio` (`macros`, `time`) for
 `#[tokio::test]` and timeouts; `tempfile` for throwaway directories in the
 token-file tests; `wiremock` for the mock Auth0 server in the login tests
-(as octocrab does).
+(as octocrab does). The CLI's tests use the same three, and run the
+built binary against a mock Peloton.
 
 ### The HTTP question
 
@@ -171,8 +172,8 @@ later if a user needs it.
 | Job | What | Seen in |
 |---|---|---|
 | fmt | `cargo fmt --check` | all |
-| clippy | all targets, all features, `-D warnings` | axum, tokio |
-| test | nextest, then doctests | tokio, reqwest |
+| clippy | all targets, all features, `-D warnings`; Linux and macOS | axum, tokio |
+| test | nextest, then doctests; Linux and macOS | tokio, reqwest |
 | docs | `cargo doc`, warnings are errors | axum, reqwest |
 | features | `cargo hack --each-feature`: every feature builds alone | tokio, axum, reqwest |
 | msrv | `cargo check` on the declared `rust-version` | reqwest, axum |
@@ -182,21 +183,30 @@ Hardening, following axum: actions pinned to a commit SHA with the tag in a
 comment, `permissions: contents: read`, `persist-credentials: false`, and
 in-progress runs cancelled when a newer commit lands.
 
-`make check` runs the same steps locally (minus msrv and features).
+Every job runs on Linux. clippy and test run on macOS as well, because
+code under `cfg(target_os = "macos")` (the Keychain store, remembering the
+password, `~/Library` paths) is never compiled on Linux. The Keychain
+tests stay ignored in CI: they need a login session (`make
+keychain-test`). Windows is not supported yet, so it is not in CI.
 
-## Releases (later, before 0.1.0)
+`make check` runs the same steps locally (minus msrv and features), and
+`make linux-check` runs them on Linux in a container (`docs/linux.md`).
 
-- **release-plz** (axum, octocrab): opens a release PR with the version bump
-  and changelog; merging it publishes. Uses crates.io **trusted publishing**
-  (OIDC, as axum does), so no long-lived crates.io token sits in GitHub
-  secrets.
-- **cargo-semver-checks** in the release PR, so a breaking API change cannot
+## Releases (set up, not used yet)
+
+- **release-plz** (axum, octocrab), run only by hand: Actions → Release,
+  behind a `release` environment that waits for the maintainer's approval.
+  The version and changelog are written by hand first; release-plz
+  publishes, tags and makes the GitHub release. No release PRs.
+- crates.io **trusted publishing** (OIDC, as axum does), so no long-lived
+  crates.io token sits in GitHub secrets.
+- **cargo-semver-checks** before publishing, so a breaking API change cannot
   ship as a minor version.
-- `publish = false` in `Cargo.toml` until then.
+- `publish = false` on both crates until then. Steps: `docs/releasing.md`.
 
 ## API conventions for an HTTP client crate
 
-From reqwest, octocrab and async-stripe; to apply as code arrives.
+From reqwest, octocrab and async-stripe, and applied throughout.
 
 - **Errors:** one public `Error` type built with `thiserror` (async-stripe;
   octocrab uses `snafu`), `#[non_exhaustive]`, with variants a caller can act
@@ -205,7 +215,9 @@ From reqwest, octocrab and async-stripe; to apply as code arrives.
 - **Secrets:** tokens and passwords wrapped with `secrecy` (octocrab,
   async-stripe), so they never print in `Debug` or logs.
 - **Time:** `jiff` (octocrab moved to it) for timestamps and time zones.
-- **Logging:** `tracing`, behind a feature, never at a level that logs bodies.
+- **Logging:** `tracing`, always on (reqwest brings it anyway) and silent
+  unless the application installs a subscriber. Never a body, a token or a
+  value: field names, renewals and retries only.
 - **Types:** newtypes for ids, validated when parsed; `#[non_exhaustive]` on
   public structs and enums that mirror Peloton's responses, so new upstream
   fields are not breaking changes for us.

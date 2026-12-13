@@ -6,13 +6,14 @@ follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
-The first release, planned as 0.1.0. Not yet published. Every method below
-was run against a real account in December 2026.
+The first release, planned as 0.1.0. Not yet published. Every method and
+every command below was run against a real account in December 2026.
 
 ### The command line (`spinstack-cli`, binary `spinstack`)
 
-In progress (ADR-0003). Not part of the library: a separate workspace
-member, so library users pull in none of its dependencies.
+Everything ADR-0003 decides, on macOS and Linux. Not part of the
+library: a separate workspace member, so library users pull in none of
+its dependencies. Installable from GitHub with `cargo install --git`.
 
 - `auth login`, `auth status`, `auth logout`. A human logs in once; the
   password is read from the terminal without echo or with
@@ -146,7 +147,6 @@ member, so library users pull in none of its dependencies.
   uses the Rust field names (snake_case, e.g. `workouts`, not Peloton's
   `data`) and leaves out the unmodelled `extra` fields.
 - `ScheduledItemId::new`, for an entry id from elsewhere.
-
 - Id types `RideId`, `WorkoutId`, `UserId` (validated on parse) and
   `ClassToken`; times are `Timestamp`s.
 - Response types require only what spinstack relies on; everything else
@@ -159,10 +159,12 @@ member, so library users pull in none of its dependencies.
 ### Project
 
 - MSRV 1.89. Lints, tests against mock servers only, CI (fmt, clippy,
-  tests, docs, each feature alone, MSRV, cargo-deny), Dependabot.
-- ADR-0001 (HTTP client, login, token storage, response handling) and
-  ADR-0002 (secrets, unattended login, agents). `docs/gateway.md`
-  records the gateway's observed behaviour with dates.
+  tests, docs, each feature alone, MSRV, cargo-deny), Dependabot. clippy
+  and the tests run on macOS as well as Linux.
+- ADR-0001 (HTTP client, login, token storage, response handling),
+  ADR-0002 (secrets, unattended login, agents) and ADR-0003 (the
+  command line). `docs/gateway.md` records the gateway's observed
+  behaviour with dates.
 - Live-check examples: `login`, `typed`, `shape`, `writes`, `probe`.
 - `make linux-check` and `make linux-shell`: `make check` and the CLI on
   Linux in a container, podman or docker (`docs/linux.md`).

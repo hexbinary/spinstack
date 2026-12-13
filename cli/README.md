@@ -6,15 +6,22 @@ first and people second. Its design is
 
 Every action of ADR-0003 is built: login, every read and write,
 `--fields`, paging, `schema`, the local cache, the output formats and the
-exit codes. Not yet published.
+exit codes. Every command, each write with its `--dry-run` and its
+`undo`, has been run against a real account on macOS (December 2026).
+Linux is covered by the tests, in CI and in a container
+([docs/linux.md](../docs/linux.md)). Windows is not supported yet.
+
+Not on crates.io yet. Install it from GitHub, or run it from a checkout:
 
 ```sh
-cargo run -p spinstack-cli -- --help
+cargo install --locked --git https://github.com/hexbinary/spinstack spinstack-cli
+cargo run -p spinstack-cli -- --help    # from a checkout
 
 # Once, as a human (the password is asked for without echo):
 spinstack auth login --username you@example.com \
     --client-id <the web app's OAuth client id> \
     --user-agent "<a browser User-Agent>"
+# The client id and User-Agent are kept in config.json; later logins reuse them.
 
 spinstack auth status
 spinstack workouts list --limit 5 --fields id,start_time,ride.title
@@ -41,11 +48,17 @@ spinstack schedule add <ride id> --at 2026-12-14T07:00 --tz America/Toronto
   in `schema`, and a `"write"` object in their output with what was there
   before, what is there after, and the command that undoes it.
   `--dry-run` rehearses; `stack set` and `stack clear` need `--yes`.
+- A write that was sent but could not be read back (network, upstream,
+  rate limit) fails with `"write_state": "unknown"`: read the state again
+  before retrying, since it may have taken effect.
 - `--read-only`, or `"read_only": true` in `config.json`, refuses every
   write (exit 7). Every write is logged to `audit.jsonl` in the state
   directory.
 - Every failure prints one JSON object on stderr and exits with a fixed
   code; `spinstack --help` lists them.
+- Logging in to another account or store removes what the previous login
+  kept (tokens, the remembered password, the other account's cache) and
+  reports anything it could not remove.
 - Settings live in `~/Library/Application Support/spinstack` on macOS
   (`$XDG_CONFIG_HOME/spinstack` and `$XDG_STATE_HOME/spinstack`
   elsewhere), the cache in `~/Library/Caches/spinstack`

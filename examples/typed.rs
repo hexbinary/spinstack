@@ -1,4 +1,5 @@
-//! Runs every typed read on the latest workout and prints what decoded:
+//! Runs every typed read (the latest workout, the class library) and prints
+//! what decoded:
 //! counts, slugs and units, never personal values or ids. A live check that
 //! spinstack's types fit real responses.
 //!
@@ -20,9 +21,10 @@
 use std::collections::BTreeMap;
 use std::process::ExitCode;
 
-use spinstack::Client;
 use spinstack::auth::AuthConfig;
+use spinstack::ids::ClassToken;
 use spinstack::store::FileStore;
+use spinstack::{ClassQuery, Client};
 
 #[tokio::main(flavor = "current_thread")]
 async fn main() -> ExitCode {
@@ -101,9 +103,79 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
     }
     print_graph_slugs(&graph);
 
+    check_classes(&client, latest).await?;
+
     if std::env::args().any(|arg| arg == "--all") {
         decode_everything(&client).await?;
     }
+    Ok(())
+}
+
+/// The class library, and whether spinstack's class tokens match Peloton's.
+async fn check_classes(
+    client: &Client,
+    latest: &spinstack::Workout,
+) -> Result<(), Box<dyn std::error::Error>> {
+    let page = client
+        .classes(&ClassQuery::new("cycling").page(0, 20))
+        .await?;
+    let resolved = page
+        .rides
+        .iter()
+        .filter(|ride| page.instructor_of(ride).is_some())
+        .count();
+    println!(
+        "classes: {} on page 0 of {:?} ({:?} in all); {resolved} instructors resolved",
+        page.rides.len(),
+        page.page_count,
+        page.total,
+    );
+
+    let (mut with_token, mut exact, mut parses, mut same_class) = (0, 0, 0, 0);
+    for ride in &page.rides {
+        let Some(theirs) = ride
+            .join_tokens
+            .as_ref()
+            .and_then(|t| t.on_demand.as_deref())
+        else {
+            continue;
+        };
+        with_token += 1;
+        if ClassToken::from_ride(&ride.id).as_str() == theirs {
+            exact += 1;
+        }
+        if let Ok(parsed) = theirs.parse::<ClassToken>() {
+            parses += 1;
+            if parsed.ride_id() == &ride.id {
+                same_class += 1;
+            }
+        }
+    }
+    println!(
+        "class tokens: {with_token} classes carry one; built token identical {exact}; theirs parses {parses}; names the same class {same_class}"
+    );
+
+    if let Some(ride) = &latest.ride {
+        let details = client.class_details(&ride.id).await?;
+        println!(
+            "class details: ok; {} class types; {} instructor cues; targets {}; power zone {:?}",
+            details.class_types.len(),
+            details.instructor_cues.len(),
+            yes(details.target_metrics_data.is_some()),
+            details.is_power_zone_class,
+        );
+    }
+
+    let instructors = client.instructors().await?;
+    println!("instructors: {}", instructors.len());
+    let filters = client.class_filters("cycling").await?;
+    let names: Vec<&str> = filters.filters.iter().map(|f| f.name.as_str()).collect();
+    println!(
+        "filters: {} ({}); {} sorts",
+        names.len(),
+        names.join(", "),
+        filters.sorts.len()
+    );
     Ok(())
 }
 

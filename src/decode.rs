@@ -17,6 +17,24 @@ pub(crate) trait Extra {
     fn log_nested(&self) {}
 }
 
+/// Implements [`Extra`] for a response type with an `extra` field; the
+/// listed fields (each a `Vec` or an `Option` of response types) are logged
+/// as nested types.
+macro_rules! impl_extra {
+    ($ty:ident $(, $nested:ident)*) => {
+        impl $crate::decode::Extra for $ty {
+            const NAME: &'static str = stringify!($ty);
+            fn extra(&self) -> &serde_json::Map<String, serde_json::Value> {
+                &self.extra
+            }
+            fn log_nested(&self) {
+                $( (&self.$nested).into_iter().for_each($crate::decode::log_unmodelled); )*
+            }
+        }
+    };
+}
+pub(crate) use impl_extra;
+
 /// Decodes `bytes` as `T`, as [`json`] does, and logs the names of the
 /// fields `T` does not model, at `debug`, once per type per process. Only
 /// names are logged: values can be personal data.

@@ -1,0 +1,15 @@
+{
+  "data": [
+    {
+      "id": "cccccccccccccccccccccccccccccc01",
+      "name": "Synthetic Instructor",
+      "fitness_disciplines": [
+        "cycling"
+      ]
+    }
+  ],
+  "page": 0,
+  "page_count": 2,
+  "show_next": true,
+  "total": 2
+}

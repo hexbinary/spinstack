@@ -1,0 +1,44 @@
+{
+  "filters": [
+    {
+      "name": "duration",
+      "display_name": "Duration",
+      "type": "single",
+      "user_specific": false,
+      "values": [
+        {
+          "value": "1200",
+          "display_name": "20 min",
+          "list_order": null
+        },
+        {
+          "value": 1800,
+          "display_name": "30 min",
+          "list_order": null
+        }
+      ]
+    },
+    {
+      "name": "is_favorite_ride",
+      "display_name": "Bookmarked",
+      "type": "toggle",
+      "user_specific": true,
+      "values": [
+        {
+          "value": "true",
+          "display_name": "Bookmarked"
+        }
+      ]
+    }
+  ],
+  "sorts": [
+    {
+      "slug": "newest",
+      "display_name": "Newest",
+      "value": {
+        "sort": "original_air_time",
+        "desc": true
+      }
+    }
+  ]
+}

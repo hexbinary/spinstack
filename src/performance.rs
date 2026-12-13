@@ -2,11 +2,10 @@
 //! averages, the class's segments and its targets.
 
 use serde::Deserialize;
-use serde_json::{Map, Value};
 
 use crate::Error;
 use crate::client::Client;
-use crate::decode::{self, Extra, log_unmodelled};
+use crate::decode::{self, impl_extra};
 use crate::ids::WorkoutId;
 use crate::unmodelled::Unmodelled;
 
@@ -161,32 +160,18 @@ pub struct TargetRange {
     pub upper: Option<f64>,
 }
 
-macro_rules! extra {
-    ($ty:ident $(, $nested:ident)*) => {
-        impl Extra for $ty {
-            const NAME: &'static str = stringify!($ty);
-            fn extra(&self) -> &Map<String, Value> {
-                &self.extra
-            }
-            fn log_nested(&self) {
-                $( self.$nested.iter().for_each(log_unmodelled); )*
-            }
-        }
-    };
-}
-
-extra!(
+impl_extra!(
     PerformanceGraph,
     metrics,
     summaries,
     segments,
     target_metrics_performance_data
 );
-extra!(Metric);
-extra!(Summary);
-extra!(Segment);
-extra!(TargetMetricsData, target_metrics);
-extra!(Target);
+impl_extra!(Metric);
+impl_extra!(Summary);
+impl_extra!(Segment);
+impl_extra!(TargetMetricsData, target_metrics);
+impl_extra!(Target);
 
 impl Client {
     /// A workout's performance graph, with a sample every `every_n`

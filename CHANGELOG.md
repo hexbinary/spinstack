@@ -42,6 +42,14 @@ follows [Semantic Versioning](https://semver.org/).
 - `Client::performance_graph`: a workout's metrics sampled every
   `every_n` seconds, with totals, averages, the class's segments and its
   target ranges. Samples are `Option<f64>`, so gaps stay gaps.
+- Class library (`classes` module): `Client::classes` searches with a
+  `ClassQuery` (discipline, length, instructor, class type, bookmarked,
+  sort, page); `Client::class_details` adds class types, the instructor's
+  cadence and resistance cues and the targets; `Client::instructors` and
+  `Client::class_filters`. `Ride` and `Instructor` move here from
+  `workouts`.
+- `Ride::class_token`: Peloton's own join token when it parses and names
+  the class, otherwise one built from the id.
 - `Unmodelled`: the type of every `extra` field. Its `Debug` lists field
   names only, because Peloton's responses carry personal data and even
   third-party tokens (`/api/me` includes a `facebook_access_token`).

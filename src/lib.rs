@@ -44,6 +44,7 @@
 
 pub mod account;
 pub mod auth;
+pub mod classes;
 pub mod client;
 mod decode;
 mod error;
@@ -57,12 +58,13 @@ mod unmodelled;
 pub mod workouts;
 
 pub use account::Me;
+pub use classes::{ClassDetails, ClassPage, ClassQuery, Instructor, Ride};
 pub use client::{Client, ClientBuilder, PasswordSource};
 pub use error::{Error, StoreError};
 pub use performance::PerformanceGraph;
 pub use token::TokenSet;
 pub use unmodelled::Unmodelled;
-pub use workouts::{Instructor, Ride, Workout, WorkoutPage};
+pub use workouts::{Workout, WorkoutPage};
 
 // Types from other crates that appear in spinstack's API, re-exported so a
 // caller does not have to depend on those crates (and match their versions)

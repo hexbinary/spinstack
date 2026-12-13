@@ -1,47 +1,16 @@
 //! Typed reads: the account, workouts, classes, against synthetic fixtures.
 
-use std::time::Duration;
+mod common;
 
-use jiff::{SignedDuration, Timestamp};
-use secrecy::SecretString;
+use common::{client, fixture};
 use serde_json::{Value, json};
-use spinstack::auth::AuthConfig;
+use spinstack::Error;
+use spinstack::Timestamp;
 use spinstack::ids::WorkoutId;
-use spinstack::store::{MemoryStore, TokenStore as _};
-use spinstack::{Client, Error, TokenSet};
-use url::Url;
 use wiremock::matchers::{method, path, query_param};
 use wiremock::{Mock, MockServer, ResponseTemplate};
 
 const USER_ID: &str = "0123456789abcdef0123456789abcdef";
-
-fn fixture(name: &str) -> Value {
-    let path = format!("{}/tests/fixtures/{name}", env!("CARGO_MANIFEST_DIR"));
-    serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap()
-}
-
-async fn client(server: &MockServer) -> Client {
-    let store = MemoryStore::new();
-    store
-        .save(&TokenSet {
-            access_token: SecretString::from("access-1"),
-            refresh_token: Some(SecretString::from("refresh-1")),
-            expires_at: Timestamp::now()
-                .checked_add(SignedDuration::from_hours(48))
-                .unwrap(),
-        })
-        .await
-        .unwrap();
-    let base = Url::parse(&server.uri()).unwrap();
-    Client::builder(
-        AuthConfig::new("test-client-id", "spinstack-tests/1.0").with_auth_base(base.clone()),
-    )
-    .api_base(base)
-    .token_store(store)
-    .pace(Duration::ZERO)
-    .build()
-    .unwrap()
-}
 
 async fn mount_me(server: &MockServer, body: Value) {
     Mock::given(method("GET"))
@@ -104,7 +73,7 @@ async fn a_page_of_workouts_decodes_with_classes_and_instructors() {
     assert_eq!(ride.extra["is_archived"], true);
     let instructor = ride.instructor.as_ref().unwrap();
     assert_eq!(instructor.name.as_deref(), Some("Synthetic Instructor"));
-    assert!(instructor.extra.contains_key("fitness_disciplines"));
+    assert_eq!(instructor.fitness_disciplines, ["cycling", "strength"]);
 
     // In progress: no end, an integer total_work, no instructor.
     let running = &page.workouts[1];

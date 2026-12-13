@@ -1,0 +1,85 @@
+{
+  "ride": {
+    "id": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb1",
+    "title": "30 min Synthetic Ride",
+    "description": "A made-up class.",
+    "fitness_discipline": "cycling",
+    "duration": 1800,
+    "pedaling_start_offset": 60,
+    "original_air_time": 1790000000,
+    "difficulty_estimate": 7.25,
+    "class_type_ids": [
+      "eeeeeeeeeeeeeeeeeeeeeeeeeeeeee01"
+    ],
+    "is_favorite": true,
+    "instructor_id": "cccccccccccccccccccccccccccccc01",
+    "join_tokens": {
+      "on_demand": "eyJob21lX3BlbG90b25faWQiOiAic3ludGhldGljLWhvbWUtaWQiLCAicmlkZV9pZCI6ICJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiMSIsICJzdHVkaW9fcGVsb3Rvbl9pZCI6IG51bGwsICJ0eXBlIjogIm9uX2RlbWFuZCJ9"
+    },
+    "is_explicit": false,
+    "metrics": [
+      "heart_rate",
+      "cadence",
+      "calories"
+    ],
+    "instructor": {
+      "id": "cccccccccccccccccccccccccccccc01",
+      "name": "Synthetic Instructor"
+    }
+  },
+  "class_types": [
+    {
+      "id": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeee01",
+      "name": "Synthetic Type"
+    }
+  ],
+  "is_power_zone_class": false,
+  "is_ftp_test": false,
+  "instructor_cues": [
+    {
+      "offsets": {
+        "start": 0,
+        "end": 59
+      },
+      "cadence_range": {
+        "lower": 80,
+        "upper": 90
+      },
+      "resistance_range": {
+        "lower": 30,
+        "upper": 40
+      }
+    }
+  ],
+  "target_metrics_data": {
+    "target_metrics": [
+      {
+        "offsets": {
+          "start": 0,
+          "end": 59
+        },
+        "segment_type": "warmup",
+        "metrics": [
+          {
+            "name": "cadence",
+            "lower": 80,
+            "upper": 90
+          }
+        ]
+      }
+    ],
+    "total_expected_output": {
+      "expected_lower_output": 200,
+      "expected_upper_output": 300
+    }
+  },
+  "playlist": {
+    "songs": []
+  },
+  "averages": {
+    "average_total_work": 300000
+  },
+  "segments": {
+    "segment_list": []
+  }
+}

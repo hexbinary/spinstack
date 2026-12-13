@@ -9,9 +9,10 @@ use serde::Deserialize;
 use serde_json::{Map, Value};
 
 use crate::Error;
+use crate::classes::Ride;
 use crate::client::Client;
 use crate::decode::{self, Extra, log_unmodelled};
-use crate::ids::{RideId, UserId, WorkoutId};
+use crate::ids::{UserId, WorkoutId};
 use crate::time::optional_epoch_seconds;
 use crate::unmodelled::Unmodelled;
 
@@ -76,50 +77,6 @@ pub struct Workout {
     pub extra: Unmodelled,
 }
 
-/// A class in Peloton's library (Peloton calls every class a "ride").
-///
-/// Workouts without a class, such as a free ride, point at a placeholder
-/// class.
-#[derive(Debug, Clone, Deserialize)]
-#[non_exhaustive]
-pub struct Ride {
-    /// The class's id.
-    pub id: RideId,
-    /// The title, e.g. `30 min Power Zone Ride`.
-    pub title: Option<String>,
-    /// `cycling`, `running`, ... as Peloton names it.
-    pub fitness_discipline: Option<String>,
-    /// Length in seconds.
-    pub duration: Option<u64>,
-    /// Seconds from the start of the video to the start of the class.
-    pub pedaling_start_offset: Option<u64>,
-    /// When the class first aired.
-    #[serde(default, deserialize_with = "optional_epoch_seconds")]
-    pub original_air_time: Option<Timestamp>,
-    /// Peloton's estimate of the difficulty, out of 10.
-    pub difficulty_estimate: Option<f64>,
-    /// The instructor's id.
-    pub instructor_id: Option<String>,
-    /// The instructor, when requested with the class.
-    pub instructor: Option<Instructor>,
-    /// Fields spinstack does not model.
-    #[serde(flatten)]
-    pub extra: Unmodelled,
-}
-
-/// A Peloton instructor.
-#[derive(Debug, Clone, Deserialize)]
-#[non_exhaustive]
-pub struct Instructor {
-    /// The instructor's id.
-    pub id: String,
-    /// Full name, as displayed.
-    pub name: Option<String>,
-    /// Fields spinstack does not model.
-    #[serde(flatten)]
-    pub extra: Unmodelled,
-}
-
 impl Extra for WorkoutPage {
     const NAME: &'static str = "WorkoutPage";
     fn extra(&self) -> &Map<String, Value> {
@@ -139,25 +96,6 @@ impl Extra for Workout {
         if let Some(ride) = &self.ride {
             log_unmodelled(ride);
         }
-    }
-}
-
-impl Extra for Ride {
-    const NAME: &'static str = "Ride";
-    fn extra(&self) -> &Map<String, Value> {
-        &self.extra
-    }
-    fn log_nested(&self) {
-        if let Some(instructor) = &self.instructor {
-            log_unmodelled(instructor);
-        }
-    }
-}
-
-impl Extra for Instructor {
-    const NAME: &'static str = "Instructor";
-    fn extra(&self) -> &Map<String, Value> {
-        &self.extra
     }
 }
 

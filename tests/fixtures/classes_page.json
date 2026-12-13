@@ -1,0 +1,70 @@
+{
+  "data": [
+    {
+      "id": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb1",
+      "title": "30 min Synthetic Ride",
+      "description": "A made-up class.",
+      "fitness_discipline": "cycling",
+      "duration": 1800,
+      "pedaling_start_offset": 60,
+      "original_air_time": 1790000000,
+      "difficulty_estimate": 7.25,
+      "class_type_ids": [
+        "eeeeeeeeeeeeeeeeeeeeeeeeeeeeee01"
+      ],
+      "is_favorite": true,
+      "instructor_id": "cccccccccccccccccccccccccccccc01",
+      "join_tokens": {
+        "on_demand": "eyJob21lX3BlbG90b25faWQiOiAic3ludGhldGljLWhvbWUtaWQiLCAicmlkZV9pZCI6ICJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiMSIsICJzdHVkaW9fcGVsb3Rvbl9pZCI6IG51bGwsICJ0eXBlIjogIm9uX2RlbWFuZCJ9"
+      },
+      "is_explicit": false,
+      "metrics": [
+        "heart_rate",
+        "cadence",
+        "calories"
+      ]
+    },
+    {
+      "id": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb2",
+      "title": "20 min Synthetic Climb",
+      "fitness_discipline": "cycling",
+      "duration": 1200,
+      "instructor_id": "cccccccccccccccccccccccccccccc02",
+      "join_tokens": {
+        "on_demand": "bm90LWEtdG9rZW4="
+      }
+    },
+    {
+      "id": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb3",
+      "title": "10 min Synthetic Cool Down",
+      "duration": 600
+    }
+  ],
+  "instructors": [
+    {
+      "id": "cccccccccccccccccccccccccccccc01",
+      "name": "Synthetic Instructor",
+      "fitness_disciplines": [
+        "cycling",
+        "strength"
+      ],
+      "bio": "Made up."
+    }
+  ],
+  "page": 0,
+  "page_count": 12,
+  "total": 24,
+  "count": 3,
+  "show_next": true,
+  "show_previous": false,
+  "sort_by": [
+    "original_air_time"
+  ],
+  "class_types": [
+    {
+      "id": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeee01",
+      "name": "Synthetic Type"
+    }
+  ],
+  "hide_explicit_rides": false
+}

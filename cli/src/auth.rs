@@ -13,6 +13,10 @@ use crate::output::Output;
 use crate::paths::{self, Paths};
 use crate::session::{self, LOGIN_COOLDOWN, Store};
 
+/// Where to find the client id and User-Agent the first login needs.
+const CREDENTIALS_HINT: &str = "both are found once in a browser, in about two minutes: \
+     https://github.com/hexbinary/spinstack/blob/main/docs/credentials.md";
+
 pub(crate) async fn run(command: AuthCommand, paths: &Paths, out: &Output) -> Result<(), CliError> {
     match command {
         AuthCommand::Login(args) => login(args, paths, out).await,
@@ -37,6 +41,7 @@ async fn login(args: LoginArgs, paths: &Paths, out: &Output) -> Result<(), CliEr
                 "needed the first time (or SPINSTACK_CLIENT_ID): the OAuth client id of \
              Peloton's web app, which spinstack does not ship",
             )
+            .with("hint", CREDENTIALS_HINT)
         })?;
     let user_agent = args
         .user_agent
@@ -44,8 +49,9 @@ async fn login(args: LoginArgs, paths: &Paths, out: &Output) -> Result<(), CliEr
         .ok_or_else(|| {
             CliError::invalid_input(
                 "--user-agent",
-                "needed the first time (or SPINSTACK_USER_AGENT)",
+                "needed the first time (or SPINSTACK_USER_AGENT): your browser's User-Agent",
             )
+            .with("hint", CREDENTIALS_HINT)
         })?;
     let store_kind = args
         .store

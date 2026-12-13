@@ -175,6 +175,14 @@ async fn first_login_without_a_client_id_names_the_flag() {
     let error = login.error();
     assert_eq!(error["error"], "invalid_input");
     assert_eq!(error["flag"], "--client-id");
+    // Points to where the value is found, since spinstack does not ship it.
+    assert!(
+        error["hint"]
+            .as_str()
+            .unwrap()
+            .ends_with("/docs/credentials.md"),
+        "{error}"
+    );
 }
 
 #[tokio::test]

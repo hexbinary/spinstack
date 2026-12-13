@@ -168,5 +168,10 @@ its dependencies. Installable from GitHub with `cargo install --git`.
 - Live-check examples: `login`, `typed`, `shape`, `writes`, `probe`.
 - `make linux-check` and `make linux-shell`: `make check` and the CLI on
   Linux in a container, podman or docker (`docs/linux.md`).
-- Release tooling ready, not used: release-plz, run by hand
-  (`docs/releasing.md`).
+- Releases on GitHub (ADR-0004): one version and tag for both crates; a
+  `vX.Y.Z` tag drafts a release with the CLI for macOS (Apple Silicon,
+  Intel) and static Linux (x86_64, arm64), the library's `.crate`,
+  `SHA256SUMS` and build attestations (`docs/releasing.md`). Replaces
+  release-plz.
+- `docs/credentials.md`: finding the client id and User-Agent in a
+  browser; `auth login` links there when either is missing.

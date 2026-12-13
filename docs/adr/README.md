@@ -8,3 +8,4 @@ supersedes it and says so.
 | [0001](0001-http-client-auth-and-token-storage.md) | HTTP client, login, token storage, pacing, write verification, response handling | accepted |
 | [0002](0002-secrets-unattended-login-and-agents.md) | Secrets at rest, unattended login, login cooldown, agent-facing CLI rules | accepted; §7 write allowlist superseded by 0003 |
 | [0003](0003-agent-friendly-cli.md) | The agent-friendly CLI: commands, output contract, field selection, cache, exit codes, write safety | accepted |
+| [0004](0004-releases-on-github.md) | Releases on GitHub: one version and tag, macOS and Linux binaries, the library from the tag, credentials guidance | proposed |

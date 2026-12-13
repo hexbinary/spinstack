@@ -10,15 +10,10 @@ bookmarks. Async, typed, and careful with your credentials.
 > to. Peloton has no public API for individuals; the endpoints used here are
 > undocumented and can change or disappear at any time.
 
-**Status:** pre-release, not on crates.io yet. Every method below, and
-every command of the `spinstack` command line, has been run against a real
-account (December 2026).
-
-```toml
-[dependencies]
-spinstack = { git = "https://github.com/hexbinary/spinstack" }
-tokio = { version = "1", features = ["macros", "rt"] }
-```
+**Status:** early (0.x), distributed as GitHub releases for macOS and
+Linux, not on crates.io.
+Every method below, and every command of the `spinstack` command line, has
+been run against a real account (December 2026). See [Install](#install).
 
 ## What it does
 
@@ -49,7 +44,6 @@ are logged, and print the command that undoes them. It runs on macOS and
 Linux.
 
 ```sh
-cargo install --locked --git https://github.com/hexbinary/spinstack spinstack-cli
 spinstack auth login --username you@example.com --client-id <id> --user-agent "<UA>"
 spinstack workouts list --limit 5 --fields id,start_time,ride.title
 ```
@@ -57,6 +51,68 @@ spinstack workouts list --limit 5 --fields id,start_time,ride.title
 All of it is in [cli/README.md](https://github.com/hexbinary/spinstack/blob/main/cli/README.md),
 and the design in
 [ADR-0003](https://github.com/hexbinary/spinstack/blob/main/docs/adr/0003-agent-friendly-cli.md).
+
+## Install
+
+Each release is a version tag, `vX.Y.Z`, shared by the library and the
+command line, with the changes in [CHANGELOG.md](https://github.com/hexbinary/spinstack/blob/main/CHANGELOG.md).
+
+### The command line
+
+Download your machine's archive from the
+[latest release](https://github.com/hexbinary/spinstack/releases/latest):
+
+| Machine | Archive |
+|---|---|
+| macOS, Apple Silicon | `spinstack-X.Y.Z-aarch64-apple-darwin.tar.gz` |
+| macOS, Intel | `spinstack-X.Y.Z-x86_64-apple-darwin.tar.gz` |
+| Linux, Intel or AMD (x86-64) | `spinstack-X.Y.Z-x86_64-unknown-linux-musl.tar.gz` |
+| Linux, ARM (arm64) | `spinstack-X.Y.Z-aarch64-unknown-linux-musl.tar.gz` |
+
+The Linux builds are static and run on any distribution. Then check and
+install it:
+
+```sh
+V=0.1.0 T=aarch64-apple-darwin    # the version, and your machine from the table
+U=https://github.com/hexbinary/spinstack/releases/download/v$V
+curl -LO $U/spinstack-$V-$T.tar.gz -LO $U/SHA256SUMS
+shasum -a 256 -c --ignore-missing SHA256SUMS     # Linux: sha256sum -c --ignore-missing SHA256SUMS
+gh attestation verify spinstack-$V-$T.tar.gz --repo hexbinary/spinstack   # optional
+tar -xzf spinstack-$V-$T.tar.gz
+install spinstack-$V-$T/spinstack ~/.local/bin/  # or anywhere on your PATH
+spinstack --version
+```
+
+`gh attestation verify` proves the archive was built by this repository's
+release workflow from the tagged source.
+
+On macOS the binaries are not signed by Apple, which shows in two ways.
+An archive downloaded in a browser is quarantined: allow it in System
+Settings → Privacy & Security, or run `xattr -d com.apple.quarantine
+spinstack`. (`curl` downloads are not quarantined.) And after an upgrade,
+macOS asks once more before `spinstack` can read the password it keeps in
+the Keychain; choose Always Allow.
+
+From source instead, with Rust 1.89 or later:
+
+```sh
+cargo install --locked --git https://github.com/hexbinary/spinstack --tag v0.1.0 spinstack-cli
+```
+
+Logging in the first time needs Peloton's web-app client id and your
+browser's User-Agent: [docs/credentials.md](https://github.com/hexbinary/spinstack/blob/main/docs/credentials.md)
+shows where to find both, once.
+
+### The library
+
+```toml
+[dependencies]
+spinstack = { git = "https://github.com/hexbinary/spinstack", tag = "v0.1.0" }
+tokio = { version = "1", features = ["macros", "rt"] }
+```
+
+Each release also carries `spinstack-X.Y.Z.crate`, the packaged source of
+that tag, for anyone who vendors dependencies.
 
 ## Quick start
 
@@ -171,8 +227,9 @@ without giving it a credential:
 ## Credentials
 
 spinstack ships **no** Peloton client credentials. The caller supplies the
-OAuth client id that Peloton's web app uses (visible in the browser's
-network inspector on Peloton's login page) and a User-Agent of their own.
+OAuth client id that Peloton's web app uses and a User-Agent:
+[docs/credentials.md](https://github.com/hexbinary/spinstack/blob/main/docs/credentials.md)
+shows how to find both in a browser, in about two minutes.
 
 ## Typed, but never stuck
 
@@ -256,7 +313,8 @@ Linux from a Mac: [docs/linux.md](https://github.com/hexbinary/spinstack/blob/ma
 How the project is set up and why:
 [docs/practices.md](https://github.com/hexbinary/spinstack/blob/main/docs/practices.md).
 Decisions: [docs/adr](https://github.com/hexbinary/spinstack/tree/main/docs/adr).
-Releasing: [docs/releasing.md](https://github.com/hexbinary/spinstack/blob/main/docs/releasing.md).
+Releasing (a version tag makes a draft GitHub release with the binaries):
+[docs/releasing.md](https://github.com/hexbinary/spinstack/blob/main/docs/releasing.md).
 
 ## License
 

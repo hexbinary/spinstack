@@ -594,7 +594,9 @@ pub(crate) enum AuthCommand {
             commands can log in again unattended; with --store encrypted it is \
             not kept, and you run `auth login` again when the login expires.\n\n\
             Settings given here (username, client id, user agent, store) are \
-            remembered for later commands.",
+            remembered for later commands.\n\n\
+            The client id and User-Agent are found once in a browser: \
+            https://github.com/hexbinary/spinstack/blob/main/docs/credentials.md",
         after_help = "Examples:\n  \
             spinstack auth login --username you@example.com \\\n      \
             --client-id <id> --user-agent \"<your browser's User-Agent>\"\n  \
@@ -634,7 +636,8 @@ pub(crate) struct LoginArgs {
     pub(crate) username: Option<String>,
 
     /// The OAuth client id of Peloton's web app. spinstack does not ship it
-    /// (see the README). Needed the first time; remembered.
+    /// (docs/credentials.md says where to find it). Needed the first time;
+    /// remembered.
     #[arg(
         long,
         value_name = "ID",
@@ -643,7 +646,8 @@ pub(crate) struct LoginArgs {
     )]
     pub(crate) client_id: Option<String>,
 
-    /// The User-Agent to send to Peloton. Needed the first time; remembered.
+    /// Your browser's User-Agent, sent to Peloton (docs/credentials.md).
+    /// Needed the first time; remembered.
     #[arg(
         long,
         value_name = "UA",

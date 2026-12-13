@@ -11,17 +11,21 @@ exit codes. Every command, each write with its `--dry-run` and its
 Linux is covered by the tests, in CI and in a container
 ([docs/linux.md](../docs/linux.md)). Windows is not supported yet.
 
-Not on crates.io yet. Install it from GitHub, or run it from a checkout:
+Binaries for macOS and Linux are on the
+[releases page](https://github.com/hexbinary/spinstack/releases); how to
+check and install them, and the macOS caveats, are under
+[Install](../README.md#install). Not on crates.io. From source:
 
 ```sh
-cargo install --locked --git https://github.com/hexbinary/spinstack spinstack-cli
+cargo install --locked --git https://github.com/hexbinary/spinstack --tag v0.1.0 spinstack-cli
 cargo run -p spinstack-cli -- --help    # from a checkout
 
 # Once, as a human (the password is asked for without echo):
 spinstack auth login --username you@example.com \
     --client-id <the web app's OAuth client id> \
     --user-agent "<a browser User-Agent>"
-# The client id and User-Agent are kept in config.json; later logins reuse them.
+# Where to find the client id and User-Agent: docs/credentials.md.
+# Both are kept in config.json, so later logins need neither.
 
 spinstack auth status
 spinstack workouts list --limit 5 --fields id,start_time,ride.title

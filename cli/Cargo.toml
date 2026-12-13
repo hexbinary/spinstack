@@ -1,6 +1,6 @@
 [package]
 name = "spinstack-cli"
-version = "0.1.0"
+version.workspace = true
 description = "An agent-friendly command line for the Peloton API, built on spinstack"
 edition = "2024"
 rust-version = "1.89"
@@ -8,7 +8,7 @@ license = "MIT OR Apache-2.0"
 repository = "https://github.com/hexbinary/spinstack"
 keywords = ["peloton", "fitness", "cli", "cycling"]
 categories = ["command-line-utilities"]
-# Nothing reaches crates.io until a release is deliberate: docs/releasing.md.
+# Released as binaries on GitHub, not crates.io (ADR-0004).
 publish = false
 
 [[bin]]

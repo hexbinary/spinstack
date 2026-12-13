@@ -4,6 +4,8 @@ on:
   push:
     branches: [main]
   pull_request:
+  # The release workflow runs all of CI again on the tagged commit.
+  workflow_call:
 
 # Least privilege: jobs read the repo and nothing else.
 permissions:

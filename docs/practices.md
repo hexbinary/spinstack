@@ -192,17 +192,23 @@ keychain-test`). Windows is not supported yet, so it is not in CI.
 `make check` runs the same steps locally (minus msrv and features), and
 `make linux-check` runs them on Linux in a container (`docs/linux.md`).
 
-## Releases (set up, not used yet)
+## Releases (ADR-0004)
 
-- **release-plz** (axum, octocrab), run only by hand: Actions → Release,
-  behind a `release` environment that waits for the maintainer's approval.
-  The version and changelog are written by hand first; release-plz
-  publishes, tags and makes the GitHub release. No release PRs.
-- crates.io **trusted publishing** (OIDC, as axum does), so no long-lived
-  crates.io token sits in GitHub secrets.
-- **cargo-semver-checks** before publishing, so a breaking API change cannot
-  ship as a minor version.
-- `publish = false` on both crates until then. Steps: `docs/releasing.md`.
+- **GitHub releases, not crates.io.** One version for the library and the
+  CLI (`[workspace.package]`), one tag `vX.Y.Z`. Steps:
+  `docs/releasing.md`.
+- **A tag makes a draft.** `.github/workflows/release.yml` reruns CI on
+  the tagged commit, checks the version and changelog, builds the CLI for
+  macOS (arm64, x86_64) and static Linux (x86_64, arm64, musl), packages
+  the library, and drafts the release; the maintainer publishes it.
+- **Verifiable downloads:** `SHA256SUMS`, and a GitHub artifact
+  attestation for every file (`gh attestation verify`), the SLSA build
+  provenance that GitHub's own `attest-build-provenance` action makes.
+- **Written by hand, not generated.** cargo-dist would rewrite the
+  workflow and undo the hardening above (pinned actions, least
+  privilege); the workflow uses GitHub's own actions plus the toolchain
+  action CI already uses. release-plz was dropped with crates.io.
+- `publish = false` on both crates; crates.io would be its own decision.
 
 ## API conventions for an HTTP client crate
 

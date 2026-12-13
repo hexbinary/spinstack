@@ -1,57 +1,82 @@
 # Releasing
 
-Nothing reaches crates.io by accident: both crates say `publish = false`
-(`Cargo.toml` for the library `spinstack`, `cli/Cargo.toml` for
-`spinstack-cli`), and the release workflow only runs when started by hand.
-Until a release, the CLI installs from GitHub with
-`cargo install --locked --git https://github.com/hexbinary/spinstack spinstack-cli`.
+Releases are GitHub releases (ADR-0004): one version tag, `vX.Y.Z`, for the
+library and the command line together. A tag makes a **draft**; nothing is
+public until you publish it. Neither crate goes to crates.io
+(`publish = false` in both manifests).
 
-## Before the first release (once)
+## Once, before the first release
 
-1. **Decide to publish, and which crates.** The repository is already
-   public; publishing makes the library installable with `cargo add
-   spinstack` and documented on docs.rs, and the CLI with `cargo install
-   spinstack-cli`. The library can go first and the CLI later. Names are
-   checked at publish time.
-2. **Read the README as a stranger would**, on GitHub and as the crate
-   docs (`cargo doc --open --all-features`).
-3. **Publish 0.1.0 by hand.** crates.io trusted publishing can only be set
-   up for a crate that already exists, so the first upload uses a token:
-   - create a crates.io API token scoped to publishing `spinstack`;
-   - remove `publish = false` from `Cargo.toml`, commit;
-   - `cargo publish -p spinstack --dry-run`, then `cargo publish -p spinstack`;
-   - delete the token.
+- Read the README as a stranger would, on GitHub and as crate docs
+  (`cargo doc --open --all-features`), and try `docs/credentials.md` in a
+  browser you are logged out of.
+- Optional: try the workflow without releasing. Actions → Release → Run
+  workflow, on `main`. It runs CI, builds all four binaries and the
+  library package, and keeps them as the run's artifacts; it makes no
+  release. Download one and run it.
 
-   For the CLI, after the library is on crates.io: its dependency on the
-   library is a path only, which crates.io refuses, so give it a version
-   too (`spinstack = { path = "..", version = "0.1.0", ... }`). Then remove
-   `publish = false` from `cli/Cargo.toml` and publish it the same way with
-   `-p spinstack-cli`, using a token scoped to that crate.
-4. **Turn on trusted publishing** at crates.io for each published crate,
-   crate settings → Trusted Publishing: repository `hexbinary/spinstack`,
-   workflow `release.yml`, environment `release`.
-5. **Create the `release` environment** in the GitHub repository settings,
-   with yourself as a required reviewer, so every publish waits for your
-   approval.
+## Every release
 
-## Every release after that
+1. **Pick the version.** Semantic versioning; before 1.0, a breaking change
+   bumps the minor version (0.1 → 0.2), anything else the patch. For the
+   CLI, breaking means a changed or removed command, flag, output field or
+   exit code: if `cli/tests/schema.json` changed in a way an agent would
+   notice, it is breaking.
+2. **Prepare the commit on `main`:**
+   - `version` under `[workspace.package]` in `Cargo.toml` (both crates
+     take it from there), then `cargo check` so `Cargo.lock` follows;
+   - in `CHANGELOG.md`, rename `## [Unreleased]` to
+     `## [X.Y.Z] - YYYY-MM-DD` and start a new empty `## [Unreleased]`
+     above it;
+   - the version in the README's and `cli/README.md`'s install examples
+     (`V=`, `--tag`, `tag =`);
+   - `make check`, commit ("Release X.Y.Z"), push, and wait for CI to pass.
+3. **Tag and push the tag:**
 
-1. Move the `[Unreleased]` entries in `CHANGELOG.md` under a new version
-   heading with the date, and bump `version` per semver in `Cargo.toml`,
-   and in `cli/Cargo.toml` (its own version, and the library version it
-   requires) if the CLI changed: before 1.0, a breaking change bumps the
-   minor version (0.1 → 0.2). release-plz publishes the library before the
-   CLI that depends on it.
-2. `make check` green, CI green on `main`.
-3. Actions → Release → Run workflow. release-plz checks the public API
-   against the last published version (`cargo-semver-checks`), publishes
-   through trusted publishing (no stored token), and creates the tag and the
-   GitHub release.
+   ```sh
+   git tag -a vX.Y.Z -m "spinstack X.Y.Z"
+   git push origin vX.Y.Z
+   ```
 
-## What the crates contain
+4. **The Release workflow** (`.github/workflows/release.yml`):
+   - runs all of CI again on the tagged commit;
+   - checks that the tag matches the version, that the changelog has the
+     `## [X.Y.Z] - date` section, and that the commit is on `main`;
+   - builds `spinstack` for macOS (Apple Silicon, Intel) and Linux
+     (x86_64, arm64; static), smoke-tests the native builds, and packages
+     the library as `spinstack-X.Y.Z.crate`;
+   - writes `SHA256SUMS`, attests every file (GitHub artifact
+     attestations), and creates a draft release whose notes are the
+     changelog section.
+5. **Review the draft** under Releases: six files (four archives, the
+   `.crate`, `SHA256SUMS`) and the notes. Optionally download one archive
+   and follow the README's Install steps, `gh attestation verify`
+   included. Then press **Publish release**.
 
-`include` in `Cargo.toml`: the library sources, README, changelog and
-licences. Tests, fixtures, examples and tooling stay in the repository.
-The CLI has no `include` yet; add one (sources, README, licences) before
-its first publish. `cargo package -p <crate> --list --allow-dirty` shows
-the exact contents.
+## If something goes wrong
+
+- **A check fails before the builds** (version, changelog, not on main):
+  delete the tag (`git push --delete origin vX.Y.Z`, `git tag -d vX.Y.Z`),
+  fix on `main`, tag again.
+- **A build fails:** same; the draft is only made when every build passed.
+- **The draft is wrong:** delete the draft and the tag, fix, tag again.
+  A version that was published is never re-used: release the fix as the
+  next patch version.
+
+## What the artifacts contain
+
+- `spinstack-X.Y.Z-<target>.tar.gz`: a directory with the `spinstack`
+  binary (stripped), `cli/README.md` as `README.md`, and both licences.
+- `spinstack-X.Y.Z.crate`: what `cargo package -p spinstack` makes, limited
+  by `include` in `Cargo.toml` to the library sources, README, changelog and
+  licences. `cargo package -p spinstack --list` shows the exact contents.
+
+The binaries are not signed by Apple (ADR-0004 §5); the README's Install
+section tells macOS users what that means.
+
+## crates.io, later
+
+Publishing there is a separate decision (a new ADR). When it comes: the
+CLI's dependency on the library needs a `version` as well as its `path`,
+the CLI needs an `include` list, each crate's first upload is made by hand
+with a scoped token, and trusted publishing is then set up for each.

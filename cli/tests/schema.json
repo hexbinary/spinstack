@@ -16,12 +16,12 @@
         },
         {
           "flag": "--client-id",
-          "help": "The OAuth client id of Peloton's web app. spinstack does not ship it (see the README). Needed the first time; remembered",
+          "help": "The OAuth client id of Peloton's web app. spinstack does not ship it (docs/credentials.md says where to find it). Needed the first time; remembered",
           "takes_value": true
         },
         {
           "flag": "--user-agent",
-          "help": "The User-Agent to send to Peloton. Needed the first time; remembered",
+          "help": "Your browser's User-Agent, sent to Peloton (docs/credentials.md). Needed the first time; remembered",
           "takes_value": true
         },
         {

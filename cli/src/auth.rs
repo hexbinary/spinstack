@@ -185,6 +185,13 @@ async fn logout(args: &LogoutArgs, paths: &Paths, out: &Output) -> Result<(), Cl
             removed.push("password");
         }
     }
+    // The cache holds this account's data: it goes with the login.
+    if crate::cache::Cache::new(paths, &config.username, false)
+        .clear_account()
+        .map_err(|err| CliError::local("removing the cache", &err))?
+    {
+        removed.push("cache");
+    }
     if args.forget {
         paths::remove_if_present(&paths.config_file())
             .map_err(|err| CliError::local("removing the settings", &err))?;

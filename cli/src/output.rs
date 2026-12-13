@@ -5,6 +5,7 @@ use std::fmt::Write as _;
 use std::io::{IsTerminal as _, Write as _};
 
 use serde_json::{Map, Value, json};
+use spinstack::Timestamp;
 
 use crate::args::Format;
 use crate::fail::CliError;
@@ -36,11 +37,20 @@ impl Output {
         });
     }
 
-    /// Prints one result, keeping `defaults` or the `--fields` picked.
-    pub(crate) fn item(&self, value: Value, defaults: &[&str]) -> Result<(), CliError> {
+    /// Prints one result, keeping `defaults` or the `--fields` picked,
+    /// with `cached_at` if it came from the cache.
+    pub(crate) fn item(
+        &self,
+        value: Value,
+        defaults: &[&str],
+        cached_at: Option<Timestamp>,
+    ) -> Result<(), CliError> {
         let mut values = [value];
         self.fields.apply(defaults, &mut values)?;
-        let [value] = values;
+        let [mut value] = values;
+        if let (Some(at), Value::Object(map)) = (cached_at, &mut value) {
+            map.insert("cached_at".to_owned(), json!(at.to_string()));
+        }
         self.object(&value);
         Ok(())
     }
@@ -59,6 +69,9 @@ impl Output {
                 if let Some(next) = &list.next {
                     envelope.insert("next".to_owned(), json!(next));
                 }
+                if let Some(at) = list.cached_at {
+                    envelope.insert("cached_at".to_owned(), json!(at.to_string()));
+                }
                 envelope.insert("items".to_owned(), Value::Array(list.items));
                 format!("{}\n", Value::Object(envelope))
             }
@@ -74,6 +87,9 @@ impl Output {
                 }
                 if let Some(next) = &list.next {
                     let _ = write!(text, "; next: {next}");
+                }
+                if let Some(at) = list.cached_at {
+                    let _ = write!(text, "; cached at {at}");
                 }
                 text.push('\n');
                 text

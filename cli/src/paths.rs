@@ -9,11 +9,15 @@ use std::path::{Path, PathBuf};
 use crate::fail::CliError;
 
 /// The CLI's directories. None of them holds a secret in the clear.
+#[allow(clippy::struct_field_names)] // `_dir` says what each one is.
 pub(crate) struct Paths {
     /// `config.json`: username, client id, user agent, store kind.
     pub(crate) config_dir: PathBuf,
     /// Lock and cooldown files; the encrypted token file and its key.
     pub(crate) state_dir: PathBuf,
+    /// The local cache of results (ADR-0003 §8): the member's own data,
+    /// never a token or password.
+    pub(crate) cache_dir: PathBuf,
 }
 
 impl Paths {
@@ -22,6 +26,7 @@ impl Paths {
             let home = PathBuf::from(home);
             return Ok(Self {
                 state_dir: home.join("state"),
+                cache_dir: home.join("cache"),
                 config_dir: home,
             });
         }
@@ -43,6 +48,7 @@ fn platform(home: &Path) -> Paths {
     let app = home.join("Library/Application Support/spinstack");
     Paths {
         state_dir: app.join("state"),
+        cache_dir: home.join("Library/Caches/spinstack"),
         config_dir: app,
     }
 }
@@ -58,6 +64,7 @@ fn platform(home: &Path) -> Paths {
     Paths {
         config_dir: xdg("XDG_CONFIG_HOME", ".config"),
         state_dir: xdg("XDG_STATE_HOME", ".local/state"),
+        cache_dir: xdg("XDG_CACHE_HOME", ".cache"),
     }
 }
 

@@ -7,6 +7,7 @@
 
 mod args;
 mod auth;
+mod cache;
 mod catalog;
 mod config;
 mod fail;
@@ -40,35 +41,53 @@ fn main() -> ExitCode {
         Ok(runtime) => runtime,
         Err(err) => return CliError::internal(format!("starting the runtime: {err}")).report(),
     };
-    match runtime.block_on(run(cli.command, &out)) {
+    match runtime.block_on(run(cli.command, cli.global.fresh, &out)) {
         Ok(()) => ExitCode::SUCCESS,
         Err(err) => err.report(),
     }
 }
 
-async fn run(command: args::Command, out: &output::Output) -> Result<(), CliError> {
+async fn run(command: args::Command, fresh: bool, out: &output::Output) -> Result<(), CliError> {
     use args::Command;
     if let Command::Schema = command {
         out.object(&schema::document());
         return Ok(());
     }
     let paths = paths::Paths::resolve()?;
-    if let Command::Auth { command } = command {
-        return auth::run(command, &paths, out).await;
+    match command {
+        Command::Auth { command } => return auth::run(command, &paths, out).await,
+        Command::Cache { command } => {
+            match command {
+                args::CacheCommand::Status => out.object(&cache::status(&paths)),
+                args::CacheCommand::Clear => {
+                    let removed = cache::clear(&paths)
+                        .map_err(|err| CliError::local("emptying the cache", &err))?;
+                    out.object(&serde_json::json!({ "cleared": removed }));
+                }
+            }
+            return Ok(());
+        }
+        _ => {}
     }
     let config = config::Config::load(&paths)?
         .ok_or_else(|| CliError::login_required("not logged in on this machine"))?;
     let client = session::client(&config, &paths)?;
+    let cache = cache::Cache::new(&paths, &config.username, fresh);
+    let ctx = read::Ctx {
+        client: &client,
+        cache: &cache,
+        out,
+    };
     match command {
-        Command::Me => read::me(&client, out).await,
-        Command::Overview => read::overview(&client, out).await,
-        Command::Achievements(paging) => read::achievements(&client, &paging, out).await,
-        Command::Workouts { command } => read::workouts(&client, command, out).await,
-        Command::Classes { command } => read::classes(&client, command, out).await,
-        Command::Instructors { command } => read::instructors(&client, command, out).await,
-        Command::Library => read::library(&client, out).await,
-        Command::Stack { command } => read::stack(&client, command, out).await,
-        Command::Schedule { command } => read::schedule(&client, command, out).await,
-        Command::Auth { .. } | Command::Schema => Ok(()),
+        Command::Me => ctx.me().await,
+        Command::Overview => ctx.overview().await,
+        Command::Achievements(paging) => ctx.achievements(&paging).await,
+        Command::Workouts { command } => ctx.workouts(command).await,
+        Command::Classes { command } => ctx.classes(command).await,
+        Command::Instructors { command } => ctx.instructors(command).await,
+        Command::Library => ctx.library().await,
+        Command::Stack { command } => ctx.stack(command).await,
+        Command::Schedule { command } => ctx.schedule(command).await,
+        Command::Auth { .. } | Command::Cache { .. } | Command::Schema => Ok(()),
     }
 }

@@ -72,7 +72,7 @@
       "writes": false
     },
     {
-      "about": "Remove the saved tokens and password from this machine",
+      "about": "Remove the saved tokens, password and cache from this machine",
       "arguments": [],
       "command": "spinstack auth logout",
       "examples": [
@@ -601,6 +601,26 @@
       "writes": false
     },
     {
+      "about": "Where the cache is, how big, and what it holds",
+      "arguments": [],
+      "command": "spinstack cache status",
+      "examples": [
+        "spinstack cache status"
+      ],
+      "flags": [],
+      "writes": false
+    },
+    {
+      "about": "Empty the cache (every account's). Changes nothing on Peloton",
+      "arguments": [],
+      "command": "spinstack cache clear",
+      "examples": [
+        "spinstack cache clear"
+      ],
+      "flags": [],
+      "writes": false
+    },
+    {
       "about": "Every command, flag, default field and exit code, as JSON: learn the whole tool in one call",
       "arguments": [],
       "command": "spinstack schema",
@@ -684,6 +704,12 @@
       "flag": "--fields",
       "help": "Fields to print, comma-separated; dotted paths reach inside (`ride.title`), and apply to each element of a list (`segments.name`). `all` prints every field. Default: a short set per command, listed by `spinstack schema`. An unknown name is an error listing the valid ones",
       "takes_value": true
+    },
+    {
+      "default": "false",
+      "flag": "--fresh",
+      "help": "Skip the local cache for this command (and store the fresh result). Results from the cache carry `cached_at`",
+      "takes_value": false
     }
   ],
   "name": "spinstack",

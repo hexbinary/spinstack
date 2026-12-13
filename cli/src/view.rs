@@ -142,9 +142,17 @@ pub(crate) struct List {
     pub(crate) total: Option<u64>,
     /// The flags that fetch the next page, when there is one.
     pub(crate) next: Option<String>,
+    /// When the oldest part of it was fetched, if it came from the cache.
+    pub(crate) cached_at: Option<spinstack::Timestamp>,
 }
 
 impl List {
+    /// Marks the list as (partly) from the cache, fetched at `at`.
+    pub(crate) fn cached(mut self, at: Option<spinstack::Timestamp>) -> Self {
+        self.cached_at = at;
+        self
+    }
+
     /// One page of `items`, all of which are already here.
     pub(crate) fn page_locally(items: Vec<Value>, paging: &Paging) -> Self {
         let total = items.len();
@@ -153,6 +161,7 @@ impl List {
                 items,
                 total: Some(total as u64),
                 next: None,
+                cached_at: None,
             };
         }
         let (page, limit) = (paging.page as usize, paging.limit as usize);
@@ -162,6 +171,7 @@ impl List {
             next: (end < total).then(|| paging.next_flags()),
             items: items.into_iter().skip(start).take(end - start).collect(),
             total: Some(total as u64),
+            cached_at: None,
         }
     }
 }

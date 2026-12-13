@@ -53,6 +53,11 @@ pub(crate) struct Global {
     /// error listing the valid ones.
     #[arg(long, global = true, value_name = "FIELDS")]
     pub(crate) fields: Option<String>,
+
+    /// Skip the local cache for this command (and store the fresh result).
+    /// Results from the cache carry `cached_at`.
+    #[arg(long, global = true)]
+    pub(crate) fresh: bool,
 }
 
 /// Paging for list commands.
@@ -159,10 +164,33 @@ pub(crate) enum Command {
         command: ScheduleCommand,
     },
 
+    /// The local cache: what it holds, and emptying it.
+    #[command(long_about = "The local cache of results, which saves requests \
+        across commands. Kept: library metadata, instructors, filters and \
+        categories for 24 hours; class searches and details for 1 hour \
+        (dropped by bookmark writes); profile, overview, achievements and \
+        the workouts list for 5 minutes; finished workouts and their graphs \
+        until evicted. The Stack and the schedule are never cached. Holds \
+        your own data, never a token or password; readable only by you.")]
+    Cache {
+        #[command(subcommand)]
+        command: CacheCommand,
+    },
+
     /// Every command, flag, default field and exit code, as JSON: learn the
     /// whole tool in one call.
     #[command(after_help = "Example:\n  spinstack schema")]
     Schema,
+}
+
+#[derive(Debug, Subcommand)]
+pub(crate) enum CacheCommand {
+    /// Where the cache is, how big, and what it holds.
+    #[command(after_help = "Example:\n  spinstack cache status")]
+    Status,
+    /// Empty the cache (every account's). Changes nothing on Peloton.
+    #[command(after_help = "Example:\n  spinstack cache clear")]
+    Clear,
 }
 
 #[derive(Debug, Subcommand)]
@@ -376,10 +404,10 @@ pub(crate) enum AuthCommand {
     )]
     Status(StatusArgs),
 
-    /// Remove the saved tokens and password from this machine.
+    /// Remove the saved tokens, password and cache from this machine.
     #[command(
-        long_about = "Remove the saved tokens and the remembered password from \
-            this machine. Changes nothing on your Peloton account. The \
+        long_about = "Remove the saved tokens, the remembered password and this \
+            account's cache from this machine. Changes nothing on your Peloton account. The \
             settings (username, client id, user agent) stay unless --forget.",
         after_help = "Examples:\n  \
             spinstack auth logout\n  \

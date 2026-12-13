@@ -31,6 +31,14 @@ member, so library users pull in none of its dependencies.
   `next`, the flags for the following page.
 - `spinstack schema`: every command, flag, default field and exit code as
   one JSON document, generated from the parser's own definition.
+- A local cache, per account, owner-only, never holding a token or
+  password: library metadata, instructors, filters and categories for 24
+  hours; class searches and details for 1 hour; profile, overview,
+  achievements and the workouts list for 5 minutes; finished workouts and
+  their graphs until evicted (64 MiB cap). The Stack and the schedule are
+  never cached. Results from the cache carry `cached_at`; `--fresh` skips
+  it; `cache status` and `cache clear`; `auth logout` removes the
+  account's cache.
 - Every failure is one JSON object on stderr with a fixed exit code and,
   where there is one, the next step.
 

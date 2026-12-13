@@ -436,7 +436,11 @@ async fn schema_describes_every_command_and_matches_the_committed_copy() {
         );
         assert_eq!(command["writes"], false);
         let name = command["command"].as_str().unwrap();
-        if !name.starts_with("spinstack auth") && name != "spinstack schema" {
+        // Fixed-shape reports print no data fields to choose from.
+        let report = ["spinstack auth", "spinstack cache", "spinstack schema"]
+            .iter()
+            .any(|prefix| name.starts_with(prefix));
+        if !report {
             assert!(
                 command["default_fields"].is_array(),
                 "{name} has no default fields"

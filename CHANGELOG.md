@@ -6,111 +6,92 @@ follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
-- Project scaffold: lints, tests, CI, dependency policy.
-- `Error` and `StoreError`: actionable variants, no response bodies or
-  secrets in messages.
-- Id types `RideId`, `WorkoutId`, `UserId`, validated on parse, and
-  `ClassToken`, the gateway's base64 class id.
-- `TokenSet` with secrets wrapped by `secrecy`.
+The first release, planned as 0.1.0. Not yet published. Every method below
+was run against a real account in December 2026.
+
+### Logging in
+
+- `Authenticator`: unattended password login (Auth0's flow, driven
+  without a browser), browser-assisted login for accounts with 2FA (PKCE,
+  state checked), and token refresh that keeps the old refresh token when
+  Peloton sends none. `AuthConfig` requires the client id and User-Agent
+  from the caller; no Peloton credentials ship in the crate.
+- The password login keeps Auth0's cookies itself, sent only to Auth0's
+  origin, rather than through reqwest's `cookies` feature (12 fewer
+  crates).
+
+### The client
+
+- `Client` owns the token lifecycle: loads tokens on first use, refreshes
+  before expiry (one refresh at a time, under the store's lock, re-reading
+  the store in case another process already did), saves new tokens before
+  using them, renews once after a 401, and logs in again through an
+  optional `PasswordSource`. Paces requests (500 ms) and retries a 429
+  once. `requests_made` counts requests.
+- Login cooldown (ADR-0002 §5): after an unattended login fails, no
+  further attempt for an hour (`Error::LoginCoolingDown { until }`,
+  `ClientBuilder::login_cooldown`), remembered across runs by the store.
+
+### Reads
+
+- Account: `me`, `user_id`, `overview` (streaks, personal records,
+  counts), `achievements`.
+- Workouts: `workouts` (a page, each with its class and instructor),
+  `workout`, `performance_graph` (metrics over time, summaries,
+  segments, targets; samples are `Option<f64>` so gaps stay gaps).
+- Class library: `classes` (`ClassQuery`: discipline, length,
+  instructor, class type, bookmarked, sort including `Trending`, page),
+  `class_details` (class types, cues, targets), `instructors`,
+  `class_filters`, `browse_categories`, `library_metadata`.
+- Raw access for anything not typed: `get_json` (confined to the API
+  host) and `graphql_raw`.
+
+### Writes, each verified by reading back
+
+- Bookmarks: `add_favorite`, `remove_favorite`.
+- The Stack: `stack`, `add_to_stack`, `remove_from_stack`, `set_stack`
+  (empties the Stack, then adds each class: the gateway ignores a
+  `modifyStack` list of more than one class), `clear_stack`,
+  `stacked_classes`.
+- The schedule: `schedule`, `schedule_entries` (every kind of entry),
+  `scheduled_class`, `schedule_class`, `reschedule` (Peloton issues a new
+  entry id), `unschedule`.
+- A write the account does not show is `Error::NotReflected`; a refusal
+  the gateway encodes as an error type is `Error::Refused`; GraphQL
+  errors are `Error::GraphQl` with codes only. A gateway 400 is read as
+  a GraphQL answer.
+- `Ride::class_token` gives the token the Stack and schedule take
+  (byte-identical to Peloton's own, verified on 20 classes).
+
+### Token stores
+
 - `TokenStore` trait with `MemoryStore` and `FileStore` (owner-only file,
-  atomic writes, cross-process lock).
-- MSRV 1.89 (ADR-0001).
-- Login (`auth` module): `Authenticator` with unattended password login,
-  browser-assisted login (PKCE, state checked), and token refresh that
-  keeps the old refresh token when Peloton sends none. `AuthConfig`
-  requires the client id and User-Agent from the caller; Peloton's other
-  login settings are overridable defaults.
-- Errors for the login: `LoginFlowChanged` names the step that broke,
-  `InvalidCallback` says what is wrong with a browser callback, `Http`
-  never carries the request URL.
+  atomic writes, cross-process lock, the cooldown in `<name>.login`).
+- `EncryptedFileStore` and `EncryptionKey` (feature `encrypted-file`):
+  AES-256-GCM under a caller-supplied key, a fresh nonce per save.
+- `KeychainStore` and `KeychainPassword` (feature `keychain-macos`): the
+  macOS Keychain.
+- Not built yet: the Windows Credential Manager store ADR-0002 designs
+  (`keychain-windows`); on Windows, use `EncryptedFileStore`.
+
+### Types and errors
+
+- Id types `RideId`, `WorkoutId`, `UserId` (validated on parse) and
+  `ClassToken`; times are `Timestamp`s.
+- Response types require only what spinstack relies on; everything else
+  is kept in `extra` (`Unmodelled`, whose `Debug` lists field names
+  only) and the names logged at `debug`.
+- `Error` and `StoreError` with variants a caller can act on; no
+  response body, token or password in any message.
 - Re-exports `SecretString`, `ExposeSecret`, `Timestamp` and `Url`.
-- `Client`: the API client. Loads tokens from its store on first use,
-  refreshes them before expiry (one refresh at a time, under the store's
-  lock, re-reading the store in case another process already did), saves
-  them before use, renews once on a 401, and logs in again through an
-  optional `PasswordSource` when the refresh token is refused. Paces
-  requests (500 ms) and retries a 429 once. `Client::builder` takes the
-  `AuthConfig`, so the client id and User-Agent cannot be left out.
-- `Client::get_json` for any API path, confined to the API host;
-  `Client::me` and `Client::user_id` (cached) as the first typed reads.
-  Fields the types do not model are kept in `extra` and their names
-  logged at `debug`.
-- Errors `InvalidRequest` and `PasswordUnavailable`.
-- `Client::workouts` (a page, newest first) and `Client::workout`, with
-  each workout's class (`Ride`) and `Instructor` embedded. Times are
-  `Timestamp`s; only ids are required.
-- `Client::performance_graph`: a workout's metrics sampled every
-  `every_n` seconds, with totals, averages, the class's segments and its
-  target ranges. Samples are `Option<f64>`, so gaps stay gaps.
-- Class library (`classes` module): `Client::classes` searches with a
-  `ClassQuery` (discipline, length, instructor, class type, bookmarked,
-  sort, page); `Client::class_details` adds class types, the instructor's
-  cadence and resistance cues and the targets; `Client::instructors` and
-  `Client::class_filters`. `Ride` and `Instructor` move here from
-  `workouts`.
-- `Ride::class_token`: Peloton's own join token when it parses and names
-  the class, otherwise one built from the id.
-- The Stack (`stack` module): `Client::stack`, `add_to_stack`,
-  `clear_stack` and `set_stack` (empties the Stack, then adds each class:
-  the gateway ignores a `modifyStack` list of more than one class), each
-  write read back; a write the Stack does not show is
-  `Error::NotReflected`.
-- Bookmarks: `Client::add_favorite` and `remove_favorite`, read back
-  through the class's `is_favorite`.
-- `Client::remove_from_stack` (keeps the rest in order),
-  `Stack::contains`, and `Client::stacked_classes` (the Stack with each
-  class's details).
-- `Client::schedule_entries` lists every kind of calendar entry
-  (`ScheduleEntry`); `Client::scheduled_class` finds one by id with the
-  gateway's `scheduledClass` query, in one request.
-- `ClassSort::Trending`; `ClassPage` types the library's browse
-  categories, class types and disciplines.
-- `Client::overview` (streaks, personal records, workout and
-  achievement counts) and `Client::achievements` (by category).
-- `Client::browse_categories` and `Client::library_metadata` (every class
-  type, instructor past and present, equipment, difficulty level, locale
-  and device name, with display names).
-- `Client::reschedule`: moves a scheduled class (Peloton issues a new
-  entry id), read back at the new time with the old entry gone. Its
-  mutation was read from the gateway's validation errors
-  (`examples/probe.rs`), not copied from another client.
-- `KeychainStore` and `KeychainPassword` (feature `keychain-macos`,
-  ADR-0002 §3): tokens and the password in the macOS Keychain, tied to
-  the program that saved them. The lock and cooldown are files in a
-  directory the caller names; neither holds a secret. Keychain errors
-  carry only their code (`KeychainError`). Adds no crate.
-- `EncryptedFileStore` and `EncryptionKey` (feature `encrypted-file`,
-  ADR-0002 §4): the token file encrypted with AES-256-GCM under a key the
-  caller supplies, a fresh nonce on every save; a wrong key or a changed
-  file is `StoreError::Corrupt`. Adds no crate to the build.
-- Login cooldown (ADR-0002 §5): after an unattended login fails, the
-  client returns `Error::LoginCoolingDown { until }` instead of trying
-  again for an hour (`ClientBuilder::login_cooldown`; zero turns it off).
-  `TokenStore` gains `failed_login` and `set_failed_login`, with defaults
-  that keep nothing; `FileStore` keeps the time in `<name>.login`,
-  `MemoryStore` in memory.
-- `Client::requests_made`: API and gateway requests sent, retries
-  included.
-- `docs/gateway.md`: the gateway's behaviour as observed on a real
-  account, with dates.
-- The schedule (`schedule` module): `Client::schedule`, `schedule_class`
-  and `unschedule`, read back the same way; refusals the gateway encodes
-  as error types (`CannotScheduleClassError`,
-  `ScheduledClassDoesNotExistError`) are `Error::Refused`.
-- `Client::graphql_raw` for gateway operations spinstack has no method
-  for; `ClientBuilder::gateway`. Errors `Refused` and `GraphQl` (codes
-  only, never messages). `ClassToken` implements serde.
-- A 400 from the gateway is read as a GraphQL answer: a document it
-  rejects is `Error::GraphQl` with its codes (and `graphql_raw` returns
-  the errors), not a bare `Upstream { status: 400 }`. A 400 from the REST
-  API is unchanged.
-- Example `writes`: a live round trip through the Stack and the schedule
-  that restores both, behind an explicit flag.
-- `Unmodelled`: the type of every `extra` field. Its `Debug` lists field
-  names only, because Peloton's responses carry personal data and even
-  third-party tokens (`/api/me` includes a `facebook_access_token`).
-- Examples: `login` (live login check), `shape` (prints a response's
-  field names and types, never its values) and `typed` (runs every typed
-  read on the latest workout).
-- Password login keeps Auth0's cookies itself, sent only to Auth0's
-  origin, instead of using reqwest's `cookies` feature: 12 fewer crates.
+
+### Project
+
+- MSRV 1.89. Lints, tests against mock servers only, CI (fmt, clippy,
+  tests, docs, each feature alone, MSRV, cargo-deny), Dependabot.
+- ADR-0001 (HTTP client, login, token storage, response handling) and
+  ADR-0002 (secrets, unattended login, agents). `docs/gateway.md`
+  records the gateway's observed behaviour with dates.
+- Live-check examples: `login`, `typed`, `shape`, `writes`, `probe`.
+- Release tooling ready, not used: release-plz, run by hand
+  (`docs/releasing.md`).

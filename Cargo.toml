@@ -1,15 +1,20 @@
 [package]
 name = "spinstack"
-version = "0.0.0"
+version = "0.1.0"
 description = "Unofficial client for the Peloton API: workouts, the class library, the Stack and the schedule"
 edition = "2024"
 rust-version = "1.89"
 license = "MIT OR Apache-2.0"
 readme = "README.md"
+repository = "https://github.com/hexbinary/spinstack"
+documentation = "https://docs.rs/spinstack"
 keywords = ["peloton", "fitness", "api-client", "cycling"]
 categories = ["api-bindings", "web-programming::http-client"]
-# Nothing reaches crates.io until a release is deliberate.
+# Nothing reaches crates.io until a release is deliberate: docs/releasing.md.
 publish = false
+# What a published crate contains: the library, its docs and licences.
+# Tests, fixtures, examples and project tooling stay in the repository.
+include = ["/src/**/*.rs", "/README.md", "/CHANGELOG.md", "/LICENSE-APACHE", "/LICENSE-MIT"]
 
 [dependencies]
 base64 = "0.23.1"

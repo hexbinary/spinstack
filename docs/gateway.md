@@ -1,0 +1,44 @@
+# How Peloton's GraphQL gateway behaves
+
+What spinstack relies on, each item observed on a real account. Our own
+notes (CLAUDE.md, clean-room): when an item changes, add the new
+observation with its date rather than rewriting the old one.
+
+`examples/writes.rs` re-checks items 1 to 4 and restores the account.
+
+## The Stack
+
+1. **`addClassToStack` appends.** The class goes to the end; the classes
+   already there keep their order. (2026-12-12)
+2. **`modifyStack` replaces the Stack with `pelotonClassIdList`.** A
+   one-class list leaves exactly that class; an empty list empties it.
+   No GraphQL errors. (2026-12-12. fitcoach's notes, citing another
+   project's test of 2026-09-06, said it only clears; that was wrong, or
+   has changed.) `set_stack` is therefore one `modifyStack` call.
+3. **`pelotonClassId` is a class token**, base64 of
+   `{"home_peloton_id": null, "ride_id": "<id>", "studio_peloton_id": null, "type": "on_demand"}`
+   with that exact spacing. The token spinstack builds is byte-identical to
+   the REST API's `join_tokens.on_demand` on 20 of 20 classes checked.
+   (2026-12-12)
+4. **`numClasses` is not evidence.** It reads zero for an empty Stack and
+   for a write that missed (fitcoach's notes, 2026-09-06), so spinstack
+   checks `userStack.stackedClassList` only.
+
+## The schedule
+
+5. **`addClassToSchedule` then `userScheduledItemsList` round-trips.** A
+   class scheduled a week ahead on a whole hour reads back with the same
+   start, an end time, a source and a readable class token.
+   (2026-12-12)
+6. **`removeClassFromSchedule` takes the entry's own id**, not the class
+   token, and the entry no longer reads back afterwards. (2026-12-12)
+7. **Refusals are union members** in a 200 answer:
+   `CannotScheduleClassError` (outside the window, no time),
+   `ScheduledClassDoesNotExistError` (fitcoach's notes, 2026-09-19).
+   spinstack returns them as `Error::Refused`.
+
+## Everywhere
+
+8. **Writes it ignores still answer success** (fitcoach's notes,
+   2026-09-06): garbage identifiers get a 200 and a success payload. Every
+   write in spinstack is read back (ADR-0001 §7).

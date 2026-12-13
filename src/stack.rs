@@ -119,7 +119,7 @@ impl Client {
     /// [`Error::NotReflected`] if the Stack still holds classes afterwards;
     /// otherwise as [`Client::stack`].
     pub async fn clear_stack(&self) -> Result<(), Error> {
-        self.send_clear().await?;
+        self.send_modify(&[]).await?;
         let stack = self.stack().await?;
         if stack.classes.is_empty() {
             Ok(())
@@ -151,22 +151,17 @@ impl Client {
         }
     }
 
-    /// Replaces the Stack with `classes`, in play order: clears it, adds
-    /// each, and checks that the Stack holds exactly these, in this order.
-    /// Returns the Stack as read back.
-    ///
-    /// Not atomic: if a step fails the Stack is left part-way, and the
-    /// error says so through [`Error::NotReflected`] or the failure itself.
+    /// Replaces the Stack with `classes`, in play order, in one request
+    /// (`modifyStack` replaces the whole list; see `docs/gateway.md`), and
+    /// checks that the Stack holds exactly these, in this order. Returns
+    /// the Stack as read back. An empty slice empties the Stack.
     ///
     /// # Errors
     ///
     /// [`Error::NotReflected`] if the Stack does not hold exactly
     /// `classes` afterwards; otherwise as [`Client::stack`].
     pub async fn set_stack(&self, classes: &[ClassToken]) -> Result<Stack, Error> {
-        self.send_clear().await?;
-        for class in classes {
-            self.send_add(class).await?;
-        }
+        self.send_modify(classes).await?;
         let stack = self.stack().await?;
         let wanted: Vec<&RideId> = classes.iter().map(ClassToken::ride_id).collect();
         if stack.ride_ids() == wanted {
@@ -179,7 +174,9 @@ impl Client {
         }
     }
 
-    async fn send_clear(&self) -> Result<(), Error> {
+    /// `modifyStack`: the Stack becomes exactly `classes`.
+    async fn send_modify(&self, classes: &[ClassToken]) -> Result<(), Error> {
+        let list: Vec<&str> = classes.iter().map(ClassToken::as_str).collect();
         let _: Ignored = self
             .graphql(
                 "ModifyStack",
@@ -187,7 +184,7 @@ impl Client {
                     "mutation ModifyStack($input: ModifyStackInput!) \
                      {{ modifyStack(input: $input) {{ {STACK_FIELDS} }} }}"
                 ),
-                json!({ "input": { "pelotonClassIdList": [] } }),
+                json!({ "input": { "pelotonClassIdList": list } }),
             )
             .await?;
         Ok(())

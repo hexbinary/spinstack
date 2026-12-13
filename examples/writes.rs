@@ -159,17 +159,7 @@ async fn probe_stack(
 
 /// Puts the Stack back and says whether it matches.
 async fn restore(client: &Client, original: &Stack) -> Result<bool, Error> {
-    if original.classes.is_empty() {
-        client.clear_stack().await?;
-    } else if let Err(err) = client.set_stack(&original.classes).await {
-        // If adding puts classes first, the order comes out reversed: add
-        // them the other way round instead.
-        if !matches!(err, Error::NotReflected { .. }) {
-            return Err(err);
-        }
-        let reversed: Vec<ClassToken> = original.classes.iter().rev().cloned().collect();
-        let _ = client.set_stack(&reversed).await;
-    }
+    client.set_stack(&original.classes).await?;
     Ok(client.stack().await?.ride_ids() == original.ride_ids())
 }
 

@@ -51,8 +51,11 @@ follows [Semantic Versioning](https://semver.org/).
 - `Ride::class_token`: Peloton's own join token when it parses and names
   the class, otherwise one built from the id.
 - The Stack (`stack` module): `Client::stack`, `add_to_stack`,
-  `clear_stack` and `set_stack`, each write read back; a write the Stack
-  does not show is `Error::NotReflected`.
+  `clear_stack` and `set_stack` (one `modifyStack` call, which replaces
+  the Stack), each write read back; a write the Stack does not show is
+  `Error::NotReflected`.
+- `docs/gateway.md`: the gateway's behaviour as observed on a real
+  account, with dates.
 - The schedule (`schedule` module): `Client::schedule`, `schedule_class`
   and `unschedule`, read back the same way; refusals the gateway encodes
   as error types (`CannotScheduleClassError`,

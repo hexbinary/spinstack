@@ -13,13 +13,39 @@ use std::time::Duration;
 #[non_exhaustive]
 pub enum Error {
     /// No usable token and no way to log in unattended: a person has to log
-    /// in again.
-    #[error("login required: no usable token and no password source")]
+    /// in again. Also what a refresh returns when Peloton refuses the
+    /// refresh token.
+    #[error("login required: no usable token")]
     LoginRequired,
 
-    /// Peloton refused the username or password. Never retried.
+    /// Peloton refused the username or password, or the user declined in the
+    /// browser. Never retried.
     #[error("login rejected by Peloton")]
     LoginRejected,
+
+    /// A step of the login did not look the way spinstack expects: Peloton
+    /// has probably changed its login flow.
+    #[error("login flow changed at step: {step}")]
+    LoginFlowChanged {
+        /// Which step, e.g. `"csrf cookie"`.
+        step: &'static str,
+    },
+
+    /// The callback URL handed to a browser login cannot finish it.
+    #[error("invalid login callback: {reason}")]
+    InvalidCallback {
+        /// What is wrong with it, e.g. `"state does not match"`.
+        reason: &'static str,
+    },
+
+    /// The HTTP request itself failed (connection, TLS, timeout). The URL is
+    /// removed from the error: it can carry an authorization code.
+    #[error("HTTP request failed")]
+    Http(#[source] reqwest::Error),
+
+    /// The operating system's random number generator failed.
+    #[error("random number generator failed")]
+    Random,
 
     /// Peloton is rate limiting this client.
     #[error("rate limited by Peloton")]
@@ -78,4 +104,10 @@ pub enum StoreError {
     /// A custom store's own error.
     #[error("store backend error")]
     Backend(#[source] Box<dyn std::error::Error + Send + Sync>),
+}
+
+impl From<reqwest::Error> for Error {
+    fn from(err: reqwest::Error) -> Self {
+        Self::Http(err.without_url())
+    }
 }

@@ -91,13 +91,25 @@ token. The bar is high.
 | `serde_json` | JSON: Peloton's responses, the class token payload, the token file. | default |
 | `secrecy` | Wraps tokens and passwords so `Debug` prints `[REDACTED]` and memory is wiped on drop (ADR-0001 §5). | default |
 | `zeroize` | Wipes the serialized token buffers the token file is read from and written with. Already in the tree via `secrecy`. | default |
-| `base64` | Encodes and decodes the gateway's class tokens; PKCE later. | default |
+| `base64` | The gateway's class tokens; PKCE values (base64url). | default |
 | `jiff` | Timestamps (token expiry; workout times later). Chosen over `chrono` as octocrab did: correct time zone handling, actively developed. | `std`, `serde` only (no time zone database yet) |
 | `tokio` | Async mutex (one refresh at a time) and the blocking pool for file I/O. reqwest needs tokio anyway. | `sync`, `rt` |
+| `reqwest` | HTTP (ADR-0001 §1). Default features off: no HTTP/2, no charset sniffing, no system proxy lookup. | `rustls` (TLS with the OS's trusted certificates), `json`, `cookies` (the login's CSRF cookie), `form` (refresh, the login's hidden form) |
+| `url` | Building and reading URLs: the authorize URL, redirects, the browser callback. Already in the tree via reqwest. | default |
+| `sha2` | SHA-256 for the PKCE challenge. From RustCrypto, the standard pure-Rust implementation. | default |
+| `getrandom` | Random PKCE verifier, `state` and `nonce` from the OS. Used instead of `rand`, which ADR-0001 listed: we only need random bytes, and `getrandom` is what `rand` itself uses underneath, without the rest. | default |
+| `serde_path_to_error` | Decode errors name the failing field's path, never its value (ADR-0001 §8). | default |
+
+What the TLS stack costs: reqwest with rustls brings `aws-lc-rs` (the
+cryptography under rustls, built from C with the `cc` crate; no cmake
+needed) and Mozilla's root certificates. It is most of the dependency tree,
+and the reason `deny.toml` allows ISC, BSD-3-Clause, MIT-0 and
+CDLA-Permissive-2.0.
 
 Dev-only (tests; never shipped to users): `tokio` (`macros`, `time`) for
 `#[tokio::test]` and timeouts; `tempfile` for throwaway directories in the
-token-file tests.
+token-file tests; `wiremock` for the mock Auth0 server in the login tests
+(as octocrab does).
 
 ### The HTTP question
 

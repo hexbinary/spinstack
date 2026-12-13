@@ -12,13 +12,13 @@
 //! ```
 //!
 //! `{user}` in the path becomes your user id, `{workout}` the id of your
-//! latest workout:
+//! latest workout and `{ride}` the id of its class:
 //!
 //! ```sh
 //! cargo run --example shape -- '/api/workout/{workout}/performance_graph' every_n=5
 //! ```
 //!
-//! Neither id is printed. Tokens come from the token
+//! No id is printed. Tokens come from the token
 //! file (`examples/login.rs` can fill it). If it is empty and
 //! `PELOTON_USERNAME` is set, the password is read from standard input
 //! and the client logs in by itself.
@@ -79,13 +79,16 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
     if path.contains("{user}") {
         path = path.replace("{user}", client.user_id().await?.as_str());
     }
-    if path.contains("{workout}") {
+    if path.contains("{workout}") || path.contains("{ride}") {
         let latest = client.workouts(0, 1).await?;
         let workout = latest
             .workouts
             .first()
             .ok_or("no workouts on this account")?;
         path = path.replace("{workout}", workout.id.as_str());
+        if let Some(ride) = &workout.ride {
+            path = path.replace("{ride}", ride.id.as_str());
+        }
     }
     let query: Vec<(&str, &str)> = query
         .iter()

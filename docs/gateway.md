@@ -57,6 +57,9 @@ observation with its date rather than rewriting the old one.
    `scheduledClass` finds an entry by its id, field for field the same as
    the calendar list's, and answers `ScheduledClassDoesNotExistError`
    once the entry is removed. (2026-12-12)
+   **Exact times, same day:** after both `addClassToSchedule` and
+   `rescheduleClass`, the entry reads back at the requested start to the
+   second; the read-backs now require that, not just the id. (2026-12-12)
 
 ## Everywhere
 

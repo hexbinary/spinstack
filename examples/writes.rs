@@ -12,6 +12,13 @@
 //! cargo run --example writes -- --yes-change-my-stack-and-schedule
 //! ```
 //!
+//! If a run cannot restore your Stack, it keeps the backup; this puts the
+//! Stack back from it:
+//!
+//! ```sh
+//! cargo run --example writes -- --restore-stack-from-backup
+//! ```
+//!
 //! What it finds out:
 //! 1. Does adding a class append it to the Stack, or put it first?
 //! 2. Does `modifyStack` with a non-empty list replace the Stack, or only
@@ -36,16 +43,24 @@ use spinstack::store::FileStore;
 use spinstack::{ClassQuery, Client, Error, Stack};
 
 const FLAG: &str = "--yes-change-my-stack-and-schedule";
+const RESTORE: &str = "--restore-stack-from-backup";
 const BACKUP: &str = "stack-backup.json";
 
 #[tokio::main(flavor = "current_thread")]
 async fn main() -> ExitCode {
+    if std::env::args().any(|arg| arg == RESTORE) {
+        return report(restore_from_backup().await);
+    }
     if !std::env::args().any(|arg| arg == FLAG) {
         eprintln!("This changes your real Stack and calendar (and puts them back).");
         eprintln!("Run it with {FLAG} to go ahead.");
         return ExitCode::FAILURE;
     }
-    match run().await {
+    report(run().await)
+}
+
+fn report(result: Result<(), Box<dyn std::error::Error>>) -> ExitCode {
+    match result {
         Ok(()) => ExitCode::SUCCESS,
         Err(err) => {
             eprintln!("error: {err}");
@@ -59,11 +74,37 @@ async fn main() -> ExitCode {
     }
 }
 
-async fn run() -> Result<(), Box<dyn std::error::Error>> {
+fn client() -> Result<Client, Box<dyn std::error::Error>> {
     let config = AuthConfig::new(env("SPINSTACK_CLIENT_ID")?, env("SPINSTACK_USER_AGENT")?);
-    let client = Client::builder(config)
+    Ok(Client::builder(config)
         .token_store(FileStore::new(env("SPINSTACK_TOKEN_FILE")?))
-        .build()?;
+        .build()?)
+}
+
+/// Puts the Stack back from the backup a run left, and checks it.
+async fn restore_from_backup() -> Result<(), Box<dyn std::error::Error>> {
+    let client = client()?;
+    let saved: Vec<String> = serde_json::from_str(&std::fs::read_to_string(BACKUP)?)?;
+    let classes = saved
+        .iter()
+        .map(|token| token.parse::<ClassToken>())
+        .collect::<Result<Vec<_>, _>>()?;
+    let stack = client.set_stack(&classes).await?;
+    println!(
+        "stack restored from {BACKUP}: {} classes, identical and in order (read back)",
+        stack.classes.len()
+    );
+    std::fs::remove_file(BACKUP)?;
+    Ok(())
+}
+
+async fn run() -> Result<(), Box<dyn std::error::Error>> {
+    let client = client()?;
+    if std::path::Path::new(BACKUP).exists() {
+        return Err(
+            format!("{BACKUP} exists from an earlier run; restore with {RESTORE} first").into(),
+        );
+    }
 
     // Your Stack as it is, saved before anything changes.
     let original = client.stack().await?;

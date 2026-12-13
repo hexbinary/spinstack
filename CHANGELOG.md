@@ -51,8 +51,9 @@ follows [Semantic Versioning](https://semver.org/).
 - `Ride::class_token`: Peloton's own join token when it parses and names
   the class, otherwise one built from the id.
 - The Stack (`stack` module): `Client::stack`, `add_to_stack`,
-  `clear_stack` and `set_stack` (one `modifyStack` call, which replaces
-  the Stack), each write read back; a write the Stack does not show is
+  `clear_stack` and `set_stack` (empties the Stack, then adds each class:
+  the gateway ignores a `modifyStack` list of more than one class), each
+  write read back; a write the Stack does not show is
   `Error::NotReflected`.
 - Bookmarks: `Client::add_favorite` and `remove_favorite`, read back
   through the class's `is_favorite`.

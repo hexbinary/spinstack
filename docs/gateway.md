@@ -14,7 +14,13 @@ observation with its date rather than rewriting the old one.
    one-class list leaves exactly that class; an empty list empties it.
    No GraphQL errors. (2026-12-12. fitcoach's notes, citing another
    project's test of 2026-09-06, said it only clears; that was wrong, or
-   has changed.) `set_stack` is therefore one `modifyStack` call.
+   has changed.)
+   **Correction, same day, second run:** a list of **two or more** classes
+   is silently ignored: no GraphQL errors, and the Stack is left as it was
+   (a three-class list and then a two-class list both left a one-class
+   Stack unchanged). Only lists of zero or one class take effect.
+   `set_stack` therefore empties the Stack and adds each class; a brief
+   switch to one multi-class `modifyStack` is what this run caught.
 3. **`pelotonClassId` is a class token**, base64 of
    `{"home_peloton_id": null, "ride_id": "<id>", "studio_peloton_id": null, "type": "on_demand"}`
    with that exact spacing. The token spinstack builds is byte-identical to

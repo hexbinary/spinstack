@@ -98,11 +98,11 @@ impl Respond for &'static Gateway {
         }
         let data = match operation.as_str() {
             "ViewUserStack" => json!({ "viewUserStack": self.stack_json() }),
-            // As the live gateway does (docs/gateway.md): the list replaces
-            // the Stack.
+            // As the live gateway does (docs/gateway.md): a list of no
+            // class or one replaces the Stack; a longer list is ignored.
             "ModifyStack" => {
-                if self.writes_apply() {
-                    let list = vars["input"]["pelotonClassIdList"].as_array().unwrap();
+                let list = vars["input"]["pelotonClassIdList"].as_array().unwrap();
+                if self.writes_apply() && list.len() <= 1 {
                     *self.stack.lock().unwrap() = list
                         .iter()
                         .map(|t| t.as_str().unwrap().to_owned())
@@ -201,23 +201,44 @@ async fn client_with_gateway(server: &MockServer) -> Client {
 }
 
 #[tokio::test]
-async fn set_stack_replaces_in_one_request_and_reads_back() {
+async fn set_stack_empties_then_adds_in_order_and_reads_back() {
     let (server, gateway, client) = setup().await;
     gateway.stack.lock().unwrap().push(token(9).to_string());
 
-    let stack = client.set_stack(&[token(1), token(2)]).await.unwrap();
+    let stack = client
+        .set_stack(&[token(1), token(2), token(3)])
+        .await
+        .unwrap();
 
-    assert_eq!(stack.ride_ids(), [token(1).ride_id(), token(2).ride_id()]);
-    assert_eq!(gateway.operations(), ["ModifyStack", "ViewUserStack"]);
-    // The class tokens are sent exactly, in order, with the bearer token.
+    assert_eq!(
+        stack.ride_ids(),
+        [token(1).ride_id(), token(2).ride_id(), token(3).ride_id()]
+    );
+    assert_eq!(
+        gateway.operations(),
+        [
+            "ModifyStack",
+            "AddClassToStack",
+            "AddClassToStack",
+            "AddClassToStack",
+            "ViewUserStack"
+        ]
+    );
+    // Never a multi-class list, which the gateway ignores; tokens sent
+    // exactly, with the bearer token.
     let requests = server.received_requests().await.unwrap();
     let modify: Value = serde_json::from_slice(&requests[0].body).unwrap();
     assert_eq!(
         modify["variables"]["input"]["pelotonClassIdList"],
-        json!([token(1).as_str(), token(2).as_str()])
+        json!([])
+    );
+    let add: Value = serde_json::from_slice(&requests[1].body).unwrap();
+    assert_eq!(
+        add["variables"]["input"]["pelotonClassId"],
+        token(1).as_str()
     );
     assert_eq!(
-        requests[0].headers.get("authorization").unwrap(),
+        requests[1].headers.get("authorization").unwrap(),
         "Bearer access-1"
     );
 

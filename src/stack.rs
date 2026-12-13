@@ -158,17 +158,25 @@ impl Client {
         }
     }
 
-    /// Replaces the Stack with `classes`, in play order, in one request
-    /// (`modifyStack` replaces the whole list; see `docs/gateway.md`), and
-    /// checks that the Stack holds exactly these, in this order. Returns
-    /// the Stack as read back. An empty slice empties the Stack.
+    /// Replaces the Stack with `classes`, in play order: empties it, adds
+    /// each class (adding appends), and checks that the Stack holds exactly
+    /// these, in this order. Returns the Stack as read back. An empty slice
+    /// empties the Stack.
+    ///
+    /// Not one `modifyStack` with the whole list: the gateway silently
+    /// ignores a list of more than one class (`docs/gateway.md`). So it is
+    /// not atomic either: a failure part-way leaves the Stack part-built,
+    /// and the error says so.
     ///
     /// # Errors
     ///
     /// [`Error::NotReflected`] if the Stack does not hold exactly
     /// `classes` afterwards; otherwise as [`Client::stack`].
     pub async fn set_stack(&self, classes: &[ClassToken]) -> Result<Stack, Error> {
-        self.send_modify(classes).await?;
+        self.send_modify(&[]).await?;
+        for class in classes {
+            self.send_add(class).await?;
+        }
         let stack = self.stack().await?;
         let wanted: Vec<&RideId> = classes.iter().map(ClassToken::ride_id).collect();
         if stack.ride_ids() == wanted {
@@ -220,7 +228,8 @@ impl Client {
         Ok(rides)
     }
 
-    /// `modifyStack`: the Stack becomes exactly `classes`.
+    /// `modifyStack`. Only ever sent with no class or one: a longer list is
+    /// ignored by the gateway.
     async fn send_modify(&self, classes: &[ClassToken]) -> Result<(), Error> {
         let list: Vec<&str> = classes.iter().map(ClassToken::as_str).collect();
         let _: Ignored = self

@@ -27,6 +27,7 @@
 //! 4. Does removing one class from the Stack keep the rest in order?
 //! 5. Do bookmarking and removing a bookmark read back? (Uses a class you
 //!    have not bookmarked, and removes the bookmark again.)
+//! 6. Does rescheduling move the entry, with a new id, and read back?
 //!
 //! Prints counts, positions and yes/no answers. Class ids are printed only
 //! if a restore fails, so you can put your Stack back by hand.
@@ -282,10 +283,31 @@ async fn probe_schedule(
         yes(item.schedule_source.is_some()),
         yes(item.ride_id().as_ref() == Some(probe.ride_id())),
     );
+    // 6. Move it a day later; then remove whichever entry exists.
+    let later = start.checked_add(SignedDuration::from_hours(24))?;
+    let item = match client.reschedule(&item, later).await {
+        Ok(moved) => {
+            println!(
+                "6. reschedule: read back yes; new entry id {}; at the new time {}; old entry gone yes",
+                yes(moved.id != item.id),
+                yes(moved.scheduled_start_time == Some(later)),
+            );
+            moved
+        }
+        Err(err) => {
+            println!("6. reschedule: failed ({err}); removing the original entry");
+            match client.scheduled_class(&item.id).await {
+                Ok(Some(still)) => still,
+                _ => item,
+            }
+        }
+    };
     match client.unschedule(&item).await {
         Ok(()) => println!("   unschedule: read back yes, the entry is gone"),
         Err(err) => {
-            println!("   unschedule: failed ({err}); remove it from your calendar a week from now");
+            println!(
+                "   unschedule: failed ({err}); remove the class from your calendar, 7 or 8 days from now"
+            );
             return Err(err.into());
         }
     }

@@ -43,8 +43,19 @@ observation with its date rather than rewriting the old one.
    `ScheduledClassDoesNotExistError` (fitcoach's notes, 2026-09-19).
    spinstack returns them as `Error::Refused`.
 
+7a. **`rescheduleClass(rescheduleClassInput: RescheduleClassInput!)`**
+   returns `ScheduledClassResponse`; the input requires `id: ID!` and
+   `scheduledStartTime: DateTime!`. `ScheduledClass`, `CannotScheduleClassError`
+   and `ScheduledClassDoesNotExistError` pass validation as fragments on
+   it; `CannotRescheduleClassError` does not exist. A `scheduledClass`
+   query exists too. Read from validation errors with introspection off
+   (`examples/probe.rs`, 2026-12-12); nothing executed.
+
 ## Everywhere
 
-8. **Writes it ignores still answer success** (fitcoach's notes,
+8. **A document that fails validation answers HTTP 400**, with the
+   errors in the body (Apollo Server). Introspection is off.
+   (2026-12-12)
+9. **Writes it ignores still answer success** (fitcoach's notes,
    2026-09-06): garbage identifiers get a 200 and a success payload. Every
    write in spinstack is read back (ADR-0001 §7).

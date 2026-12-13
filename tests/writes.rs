@@ -45,6 +45,8 @@ struct Gateway {
     refuse_scheduling: AtomicBool,
     /// Answer every request with GraphQL errors.
     errors: AtomicBool,
+    /// On a move, add the moved entry but leave the old one too.
+    keep_old_on_move: AtomicBool,
 }
 
 impl Gateway {
@@ -82,6 +84,9 @@ impl Gateway {
 }
 
 impl Respond for &'static Gateway {
+    // One flat arm per gateway operation: long, but splitting it would hide
+    // the gateway's behaviour across functions.
+    #[allow(clippy::too_many_lines)]
     fn respond(&self, request: &Request) -> ResponseTemplate {
         let body: Value = serde_json::from_slice(&request.body).unwrap();
         let operation = body["operationName"].as_str().unwrap_or("").to_owned();
@@ -157,6 +162,35 @@ impl Respond for &'static Gateway {
                         calendar.push(item);
                     }
                     json!({ "addClassToSchedule": answer })
+                }
+            }
+            // Moving an entry gives it a new id.
+            "RescheduleClass" => {
+                let input = &vars["input"];
+                let id = input["id"].as_str().unwrap();
+                let start: Timestamp = input["scheduledStartTime"]
+                    .as_str()
+                    .unwrap()
+                    .parse()
+                    .unwrap();
+                let mut calendar = self.calendar.lock().unwrap();
+                if self.refuse_scheduling.load(Ordering::SeqCst) {
+                    json!({ "rescheduleClass": { "__typename": "CannotScheduleClassError" } })
+                } else if let Some(index) = calendar.iter().position(|item| item.id == id) {
+                    let moved = Item {
+                        id: format!("{id}-moved"),
+                        token: calendar[index].token.clone(),
+                        start,
+                    };
+                    let answer = Gateway::item_json(&moved);
+                    if self.keep_old_on_move.load(Ordering::SeqCst) {
+                        calendar.push(moved);
+                    } else if self.writes_apply() {
+                        calendar[index] = moved;
+                    }
+                    json!({ "rescheduleClass": answer })
+                } else {
+                    json!({ "rescheduleClass": { "__typename": "ScheduledClassDoesNotExistError" } })
                 }
             }
             "RemoveClassFromSchedule" => {
@@ -521,4 +555,77 @@ async fn a_400_from_the_rest_api_is_still_an_upstream_error() {
 
     let err = client.me().await.unwrap_err();
     assert!(matches!(err, Error::Upstream { status: 400 }), "{err:?}");
+}
+
+#[tokio::test]
+async fn rescheduling_moves_the_entry_and_is_read_back() {
+    let (server, _gateway, client) = setup().await;
+    let item = client.schedule_class(&token(1), at(24)).await.unwrap();
+
+    let moved = client.reschedule(&item, at(30)).await.unwrap();
+
+    assert_ne!(moved.id, item.id);
+    assert_eq!(moved.scheduled_start_time, Some(at(30)));
+    assert_eq!(moved.ride_id().as_ref(), Some(token(1).ride_id()));
+    assert_eq!(client.scheduled_class(&item.id).await.unwrap(), None);
+    assert_eq!(
+        client.scheduled_class(&moved.id).await.unwrap().as_ref(),
+        Some(&moved)
+    );
+    // The entry's own id is what is sent, with the new time.
+    let requests = server.received_requests().await.unwrap();
+    let reschedule = requests
+        .iter()
+        .map(|r| serde_json::from_slice::<Value>(&r.body).unwrap())
+        .find(|body| body["operationName"] == "RescheduleClass")
+        .unwrap();
+    assert_eq!(reschedule["variables"]["input"]["id"], item.id.as_str());
+    assert_eq!(
+        reschedule["variables"]["input"]["scheduledStartTime"],
+        at(30).to_string()
+    );
+}
+
+#[tokio::test]
+async fn a_refused_or_ignored_move_is_an_error() {
+    let (_server, gateway, client) = setup().await;
+    let item = client.schedule_class(&token(1), at(24)).await.unwrap();
+
+    gateway.refuse_scheduling.store(true, Ordering::SeqCst);
+    let err = client.reschedule(&item, at(24 * 30)).await.unwrap_err();
+    assert!(
+        matches!(&err, Error::Refused { kind } if kind == "CannotScheduleClassError"),
+        "{err:?}"
+    );
+
+    gateway.refuse_scheduling.store(false, Ordering::SeqCst);
+    gateway.ignore_writes.store(true, Ordering::SeqCst);
+    let err = client.reschedule(&item, at(30)).await.unwrap_err();
+    assert!(matches!(err, Error::NotReflected { .. }), "{err:?}");
+}
+
+#[tokio::test]
+async fn moving_an_entry_already_gone_is_refused() {
+    let (_server, _gateway, client) = setup().await;
+    let item = client.schedule_class(&token(1), at(24)).await.unwrap();
+    client.unschedule(&item).await.unwrap();
+
+    let err = client.reschedule(&item, at(30)).await.unwrap_err();
+    assert!(
+        matches!(&err, Error::Refused { kind } if kind == "ScheduledClassDoesNotExistError"),
+        "{err:?}"
+    );
+}
+
+#[tokio::test]
+async fn a_move_that_leaves_the_old_entry_is_not_reflected() {
+    let (_server, gateway, client) = setup().await;
+    let item = client.schedule_class(&token(1), at(24)).await.unwrap();
+    gateway.keep_old_on_move.store(true, Ordering::SeqCst);
+
+    let err = client.reschedule(&item, at(30)).await.unwrap_err();
+    let Error::NotReflected { expected, .. } = &err else {
+        panic!("expected NotReflected, got {err:?}");
+    };
+    assert!(expected.contains("old entry"), "{expected}");
 }

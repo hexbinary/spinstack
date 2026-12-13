@@ -69,6 +69,10 @@ follows [Semantic Versioning](https://semver.org/).
 - `Client::browse_categories` and `Client::library_metadata` (every class
   type, instructor past and present, equipment, difficulty level, locale
   and device name, with display names).
+- `Client::reschedule`: moves a scheduled class (Peloton issues a new
+  entry id), read back at the new time with the old entry gone. Its
+  mutation was read from the gateway's validation errors
+  (`examples/probe.rs`), not copied from another client.
 - `Client::requests_made`: API and gateway requests sent, retries
   included.
 - `docs/gateway.md`: the gateway's behaviour as observed on a real

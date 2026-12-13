@@ -68,6 +68,16 @@ const PROBES: &[(&str, &str)] = &[
         "query for one scheduled class: which fields look like it?",
         "query { scheduledClas(zzzProbe: 1) { __typename } }",
     ),
+    (
+        "scheduledClass query: arguments and return type",
+        "query { scheduledClass(zzzProbe: 1) { zzzField } }",
+    ),
+    (
+        "scheduledClass query: result types",
+        "query { scheduledClass(zzzProbe: 1) { __typename \
+         ... on ScheduledClass { id } \
+         ... on ScheduledClassDoesNotExistError { message } } }",
+    ),
 ];
 
 #[tokio::main(flavor = "current_thread")]

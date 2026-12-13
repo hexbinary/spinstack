@@ -125,6 +125,12 @@ struct AddData {
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
+struct RescheduleData {
+    reschedule_class: Member,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
 struct RemoveData {
     remove_class_from_schedule: Member,
 }
@@ -256,6 +262,71 @@ impl Client {
                 expected: format!("{} scheduled at {start}", class.ride_id()),
                 found: "no such entry on the calendar".to_owned(),
             })
+    }
+
+    /// Moves `item` to start at `start`, and checks the calendar: the moved
+    /// entry is there at the new time, and the old entry is gone. Returns
+    /// the moved entry as read back.
+    ///
+    /// Peloton gives a moved entry a new id; use the returned entry from
+    /// here on.
+    ///
+    /// # Errors
+    ///
+    /// - [`Error::Refused`]: Peloton declined, e.g.
+    ///   `CannotScheduleClassError` for a time outside its window, or
+    ///   `ScheduledClassDoesNotExistError` for an entry already gone.
+    /// - [`Error::NotReflected`]: Peloton said yes, but the calendar does
+    ///   not show the move.
+    /// - Otherwise as [`Client::schedule`].
+    pub async fn reschedule(
+        &self,
+        item: &ScheduledClass,
+        start: Timestamp,
+    ) -> Result<ScheduledClass, Error> {
+        let document = format!(
+            "mutation RescheduleClass($input: RescheduleClassInput!) \
+             {{ rescheduleClass(rescheduleClassInput: $input) {{ __typename \
+             {SCHEDULED_CLASS_FIELDS} }} }}"
+        );
+        let variables = json!({
+            "input": { "id": item.id.as_str(), "scheduledStartTime": start.to_string() }
+        });
+        let data: RescheduleData = self
+            .graphql("RescheduleClass", &document, variables)
+            .await?;
+        let moved: ScheduledClass = data
+            .reschedule_class
+            .expect(SCHEDULED_CLASS, "data.rescheduleClass")?;
+
+        let around = window(start)?;
+        let found = self
+            .schedule(around.0, around.1)
+            .await?
+            .into_iter()
+            .find(|entry| entry.id == moved.id && entry.is_scheduled != Some(false))
+            .ok_or_else(|| Error::NotReflected {
+                expected: format!("the entry moved to {start}"),
+                found: "no such entry at the new time".to_owned(),
+            })?;
+        if moved.id != item.id {
+            let before = match item.scheduled_start_time {
+                Some(old) => window(old)?,
+                None => upcoming()?,
+            };
+            let old_still_there = self
+                .schedule(before.0, before.1)
+                .await?
+                .into_iter()
+                .any(|entry| entry.id == item.id && entry.is_scheduled != Some(false));
+            if old_still_there {
+                return Err(Error::NotReflected {
+                    expected: "the old entry gone after the move".to_owned(),
+                    found: "it is still scheduled".to_owned(),
+                });
+            }
+        }
+        Ok(found)
     }
 
     /// Takes `item` off the calendar, and checks that it is gone.

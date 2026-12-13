@@ -63,8 +63,30 @@
   "class_types": [
     {
       "id": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeee01",
-      "name": "Synthetic Type"
+      "name": "Synthetic Type",
+      "fitness_discipline": "cycling",
+      "is_active": true,
+      "list_order": 3
     }
   ],
-  "hide_explicit_rides": false
+  "hide_explicit_rides": false,
+  "browse_categories": [
+    {
+      "id": "ffffffffffffffffffffffffffffff01",
+      "slug": "cycling",
+      "name": "Cycling",
+      "list_order": 1,
+      "icon_url": "https://example.test/icon.png"
+    }
+  ],
+  "fitness_disciplines": [
+    {
+      "id": "cycling",
+      "name": "Cycling"
+    },
+    {
+      "id": "strength",
+      "name": "Strength"
+    }
+  ]
 }

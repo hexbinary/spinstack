@@ -81,6 +81,9 @@ impl Client {
         loop {
             let token = self.access_token().await?;
             self.pace().await;
+            self.inner
+                .requests
+                .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
             // `bearer_auth` marks the header sensitive, so it is never
             // logged by reqwest or hyper.
             let response = build(&self.inner.http)

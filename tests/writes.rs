@@ -382,3 +382,75 @@ async fn graphql_raw_returns_the_whole_answer() {
         .unwrap();
     assert_eq!(answer["errors"][0]["extensions"]["code"], "BAD_USER_INPUT");
 }
+
+#[tokio::test]
+async fn removing_one_class_keeps_the_others_in_order() {
+    let (_server, gateway, client) = setup().await;
+    client
+        .set_stack(&[token(1), token(2), token(3)])
+        .await
+        .unwrap();
+
+    let stack = client.remove_from_stack(token(2).ride_id()).await.unwrap();
+    assert_eq!(stack.ride_ids(), [token(1).ride_id(), token(3).ride_id()]);
+    assert!(!stack.contains(token(2).ride_id()));
+
+    let before = gateway.operations().len();
+    let err = client
+        .remove_from_stack(token(2).ride_id())
+        .await
+        .unwrap_err();
+    assert!(matches!(err, Error::NotFound), "{err:?}");
+    // Only a read: nothing written for a class that is not there.
+    assert_eq!(&gateway.operations()[before..], ["ViewUserStack"]);
+}
+
+#[tokio::test]
+async fn stacked_classes_come_with_their_details() {
+    let (server, _gateway, client) = setup().await;
+    for n in [1, 2] {
+        let id = token(n).ride_id().to_string();
+        Mock::given(method("GET"))
+            .and(path(format!("/api/ride/{id}/details")))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                "ride": { "id": id, "title": format!("Synthetic class {n}") },
+            })))
+            .mount(&server)
+            .await;
+    }
+    client.set_stack(&[token(2), token(1)]).await.unwrap();
+
+    let rides = client.stacked_classes().await.unwrap();
+    let titles: Vec<_> = rides.iter().map(|r| r.title.as_deref().unwrap()).collect();
+    assert_eq!(titles, ["Synthetic class 2", "Synthetic class 1"]);
+}
+
+#[tokio::test]
+async fn other_kinds_of_calendar_entry_are_listed_by_kind() {
+    let (_server, _gateway, client) = setup().await;
+    let item = client.schedule_class(&token(1), at(24)).await.unwrap();
+
+    let entries = client.schedule_entries(at(0), at(48)).await.unwrap();
+    assert_eq!(
+        entries,
+        [
+            spinstack::ScheduleEntry::Class(item),
+            spinstack::ScheduleEntry::Other {
+                kind: "ScheduledSession".to_owned()
+            },
+        ]
+    );
+}
+
+#[tokio::test]
+async fn a_scheduled_class_is_found_by_id_until_removed() {
+    let (_server, _gateway, client) = setup().await;
+    let item = client.schedule_class(&token(1), at(24)).await.unwrap();
+
+    assert_eq!(
+        client.scheduled_class(&item.id).await.unwrap().as_ref(),
+        Some(&item)
+    );
+    client.unschedule(&item).await.unwrap();
+    assert_eq!(client.scheduled_class(&item.id).await.unwrap(), None);
+}

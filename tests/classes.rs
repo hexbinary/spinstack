@@ -53,7 +53,7 @@ async fn a_search_sends_its_filters_and_decodes_the_page() {
     assert_eq!(page.rides.len(), 3);
     assert_eq!((page.page_count, page.total), (Some(12), Some(24)));
     assert!(page.show_next);
-    assert!(page.extra.contains_key("class_types"));
+    assert!(page.extra.contains_key("hide_explicit_rides"));
 
     let first = &page.rides[0];
     assert_eq!(first.id.as_str(), R1);
@@ -241,4 +241,77 @@ async fn a_class_without_an_id_names_where() {
         panic!("expected Decode, got {err:?}");
     };
     assert!(path.starts_with("data[2]"), "{path}");
+}
+
+#[tokio::test]
+async fn a_page_carries_the_library_vocabulary() {
+    let server = MockServer::start().await;
+    Mock::given(path("/api/v2/ride/archived"))
+        .and(query_param("sort_by", "trending"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(fixture("classes_page.json")))
+        .expect(1)
+        .mount(&server)
+        .await;
+
+    let page = client(&server)
+        .await
+        .classes(&ClassQuery::new("cycling").sort(ClassSort::Trending, true))
+        .await
+        .unwrap();
+    assert_eq!(page.browse_categories[0].slug, "cycling");
+    assert_eq!(page.browse_categories[0].list_order, Some(1));
+    assert_eq!(page.fitness_disciplines[1].id, "strength");
+    assert_eq!(
+        page.class_types[0].fitness_discipline.as_deref(),
+        Some("cycling")
+    );
+    assert_eq!(page.class_types[0].is_active, Some(true));
+}
+
+async fn mount_details(server: &MockServer, bookmarked: bool) {
+    let mut details = fixture("class_details.json");
+    details["ride"]["is_favorite"] = json!(bookmarked);
+    Mock::given(method("GET"))
+        .and(path(format!("/api/ride/{R1}/details")))
+        .respond_with(ResponseTemplate::new(200).set_body_json(details))
+        .mount(server)
+        .await;
+}
+
+#[tokio::test]
+async fn bookmarking_is_read_back() {
+    let server = MockServer::start().await;
+    Mock::given(method("POST"))
+        .and(path("/api/favorites/create"))
+        .and(wiremock::matchers::body_json(json!({ "ride_id": R1 })))
+        .respond_with(ResponseTemplate::new(200))
+        .expect(1)
+        .mount(&server)
+        .await;
+    mount_details(&server, true).await;
+
+    let ride: RideId = R1.parse().unwrap();
+    client(&server).await.add_favorite(&ride).await.unwrap();
+}
+
+#[tokio::test]
+async fn a_bookmark_the_class_does_not_show_is_not_reflected() {
+    let server = MockServer::start().await;
+    Mock::given(method("POST"))
+        .and(path("/api/favorites/delete"))
+        .and(wiremock::matchers::body_json(json!({ "ride_id": R1 })))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({})))
+        .expect(1)
+        .mount(&server)
+        .await;
+    // Still bookmarked after the delete.
+    mount_details(&server, true).await;
+
+    let ride: RideId = R1.parse().unwrap();
+    let err = client(&server)
+        .await
+        .remove_favorite(&ride)
+        .await
+        .unwrap_err();
+    assert!(matches!(err, Error::NotReflected { .. }), "{err:?}");
 }

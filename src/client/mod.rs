@@ -79,6 +79,8 @@ pub(crate) struct Inner {
     tokens: Mutex<Option<TokenSet>>,
     /// When the last request was sent, for pacing.
     last_request: Mutex<Option<tokio::time::Instant>>,
+    /// API and gateway requests sent, retries included.
+    requests: std::sync::atomic::AtomicU64,
     pace: Duration,
     retry_wait: Duration,
     max_retry_wait: Duration,
@@ -107,6 +109,15 @@ impl Client {
 
     pub(crate) fn inner(&self) -> &Inner {
         &self.inner
+    }
+
+    /// How many API and gateway requests this client (and its clones) has
+    /// sent, retries included. Logins and token refreshes are not counted.
+    #[must_use]
+    pub fn requests_made(&self) -> u64 {
+        self.inner
+            .requests
+            .load(std::sync::atomic::Ordering::Relaxed)
     }
 
     /// The authenticator the client logs in and refreshes with, for a
@@ -249,6 +260,7 @@ impl ClientBuilder {
                 password: self.password,
                 tokens: Mutex::new(None),
                 last_request: Mutex::new(None),
+                requests: std::sync::atomic::AtomicU64::new(0),
                 pace: self.pace,
                 retry_wait: self.retry_wait,
                 max_retry_wait: self.max_retry_wait,

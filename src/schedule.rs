@@ -43,6 +43,20 @@ impl fmt::Display for ScheduledItemId {
     }
 }
 
+/// An entry on the member's calendar.
+#[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
+pub enum ScheduleEntry {
+    /// A scheduled on-demand class.
+    Class(ScheduledClass),
+    /// Another kind of entry, by the gateway's type name. spinstack reads
+    /// no details for these.
+    Other {
+        /// The gateway's type name for it.
+        kind: String,
+    },
+}
+
 /// A class on the member's calendar.
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -131,6 +145,28 @@ impl Client {
         from: Timestamp,
         to: Timestamp,
     ) -> Result<Vec<ScheduledClass>, Error> {
+        Ok(self
+            .schedule_entries(from, to)
+            .await?
+            .into_iter()
+            .filter_map(|entry| match entry {
+                ScheduleEntry::Class(class) => Some(class),
+                ScheduleEntry::Other { .. } => None,
+            })
+            .collect())
+    }
+
+    /// Everything on the calendar between `from` and `to`: scheduled
+    /// classes, and other kinds of entry by their type name.
+    ///
+    /// # Errors
+    ///
+    /// As [`Client::schedule`].
+    pub async fn schedule_entries(
+        &self,
+        from: Timestamp,
+        to: Timestamp,
+    ) -> Result<Vec<ScheduleEntry>, Error> {
         let document = format!(
             "query UserScheduledItemsList($startTime: DateTime!, $endTime: DateTime!) \
              {{ userScheduledItemsList(startTime: $startTime, endTime: $endTime) {{ __typename \
@@ -146,15 +182,39 @@ impl Client {
             .expect("YourScheduleItemList", "data.userScheduledItemsList")?;
         list.your_schedule_items
             .into_iter()
-            .filter(|item| item.typename == SCHEDULED_CLASS)
             .enumerate()
             .map(|(i, item)| {
-                item.expect(
-                    SCHEDULED_CLASS,
-                    &format!("data.userScheduledItemsList.yourScheduleItems[{i}]"),
-                )
+                if item.typename == SCHEDULED_CLASS {
+                    item.expect(
+                        SCHEDULED_CLASS,
+                        &format!("data.userScheduledItemsList.yourScheduleItems[{i}]"),
+                    )
+                    .map(ScheduleEntry::Class)
+                } else {
+                    Ok(ScheduleEntry::Other {
+                        kind: item.typename,
+                    })
+                }
             })
             .collect()
+    }
+
+    /// The scheduled class with this id, if it is still on the calendar,
+    /// looking from a day ago to the end of Peloton's two-week window.
+    ///
+    /// # Errors
+    ///
+    /// As [`Client::schedule`].
+    pub async fn scheduled_class(
+        &self,
+        id: &ScheduledItemId,
+    ) -> Result<Option<ScheduledClass>, Error> {
+        let (from, to) = upcoming()?;
+        Ok(self
+            .schedule(from, to)
+            .await?
+            .into_iter()
+            .find(|class| &class.id == id && class.is_scheduled != Some(false)))
     }
 
     /// Puts `class` on the calendar at `start`, and checks that the
@@ -224,16 +284,9 @@ impl Client {
             .remove_class_from_schedule
             .expect(SCHEDULED_CLASS, "data.removeClassFromSchedule")?;
 
-        // Without a start time, look from a day back to the end of
-        // Peloton's two-week window.
-        let around = if let Some(start) = item.scheduled_start_time {
-            window(start)?
-        } else {
-            let now = Timestamp::now();
-            (
-                shift(now, -SignedDuration::from_hours(24))?,
-                shift(now, SignedDuration::from_hours(15 * 24))?,
-            )
+        let around = match item.scheduled_start_time {
+            Some(start) => window(start)?,
+            None => upcoming()?,
         };
         let still_there = self
             .schedule(around.0, around.1)
@@ -249,6 +302,15 @@ impl Client {
             Ok(())
         }
     }
+}
+
+/// A day ago to the end of Peloton's two-week window.
+fn upcoming() -> Result<(Timestamp, Timestamp), Error> {
+    let now = Timestamp::now();
+    Ok((
+        shift(now, -SignedDuration::from_hours(24))?,
+        shift(now, SignedDuration::from_hours(15 * 24))?,
+    ))
 }
 
 /// The read-back window around `start`.

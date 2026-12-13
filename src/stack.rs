@@ -9,6 +9,7 @@ use serde::Deserialize;
 use serde_json::json;
 
 use crate::Error;
+use crate::classes::Ride;
 use crate::client::Client;
 use crate::ids::{ClassToken, RideId};
 
@@ -32,6 +33,12 @@ impl Stack {
     #[must_use]
     pub fn ride_ids(&self) -> Vec<&RideId> {
         self.classes.iter().map(ClassToken::ride_id).collect()
+    }
+
+    /// Whether `ride` is in the Stack.
+    #[must_use]
+    pub fn contains(&self, ride: &RideId) -> bool {
+        self.classes.iter().any(|token| token.ride_id() == ride)
     }
 }
 
@@ -172,6 +179,45 @@ impl Client {
                 found: describe(&stack.ride_ids()),
             })
         }
+    }
+
+    /// Takes `ride` out of the Stack, keeping the other classes in order,
+    /// and checks the result. Returns the Stack as read back.
+    ///
+    /// Reads the Stack and writes it back whole, so a change made on the
+    /// bike in between is overwritten. If the class is stacked more than
+    /// once, every copy goes.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::NotFound`] if `ride` is not in the Stack; otherwise as
+    /// [`Client::set_stack`].
+    pub async fn remove_from_stack(&self, ride: &RideId) -> Result<Stack, Error> {
+        let stack = self.stack().await?;
+        if !stack.contains(ride) {
+            return Err(Error::NotFound);
+        }
+        let kept: Vec<ClassToken> = stack
+            .classes
+            .into_iter()
+            .filter(|token| token.ride_id() != ride)
+            .collect();
+        self.set_stack(&kept).await
+    }
+
+    /// The stacked classes in full, in play order: the Stack, then each
+    /// class's details. One request per class after the first.
+    ///
+    /// # Errors
+    ///
+    /// As [`Client::stack`] and [`Client::class_details`].
+    pub async fn stacked_classes(&self) -> Result<Vec<Ride>, Error> {
+        let stack = self.stack().await?;
+        let mut rides = Vec::with_capacity(stack.classes.len());
+        for token in &stack.classes {
+            rides.push(self.class_details(token.ride_id()).await?.ride);
+        }
+        Ok(rides)
     }
 
     /// `modifyStack`: the Stack becomes exactly `classes`.

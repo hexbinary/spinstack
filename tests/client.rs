@@ -455,7 +455,10 @@ async fn a_429_is_retried_once_after_retry_after() {
         .mount(&server)
         .await;
 
-    client(&server, &store).me().await.unwrap();
+    let client = client(&server, &store);
+    client.me().await.unwrap();
+    // The retry counts as a request.
+    assert_eq!(client.requests_made(), 2);
 }
 
 #[tokio::test]

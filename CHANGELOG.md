@@ -54,6 +54,17 @@ follows [Semantic Versioning](https://semver.org/).
   `clear_stack` and `set_stack` (one `modifyStack` call, which replaces
   the Stack), each write read back; a write the Stack does not show is
   `Error::NotReflected`.
+- Bookmarks: `Client::add_favorite` and `remove_favorite`, read back
+  through the class's `is_favorite`.
+- `Client::remove_from_stack` (keeps the rest in order),
+  `Stack::contains`, and `Client::stacked_classes` (the Stack with each
+  class's details).
+- `Client::schedule_entries` lists every kind of calendar entry
+  (`ScheduleEntry`); `Client::scheduled_class` finds one by id.
+- `ClassSort::Trending`; `ClassPage` types the library's browse
+  categories, class types and disciplines.
+- `Client::requests_made`: API and gateway requests sent, retries
+  included.
 - `docs/gateway.md`: the gateway's behaviour as observed on a real
   account, with dates.
 - The schedule (`schedule` module): `Client::schedule`, `schedule_class`

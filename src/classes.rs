@@ -115,6 +115,8 @@ pub enum ClassSort {
     Popularity,
     /// By rating.
     TopRated,
+    /// By what is popular now.
+    Trending,
 }
 
 impl ClassSort {
@@ -124,6 +126,7 @@ impl ClassSort {
             Self::Difficulty => "difficulty",
             Self::Popularity => "popularity",
             Self::TopRated => "top_rated",
+            Self::Trending => "trending",
         }
     }
 }
@@ -250,8 +253,47 @@ pub struct ClassPage {
     /// Whether a later page exists.
     #[serde(default)]
     pub show_next: bool,
-    /// Fields spinstack does not model (class types, browse categories,
-    /// ...).
+    /// The library's browse categories (`cycling`, `yoga`, ...), the values
+    /// [`ClassQuery::new`] takes.
+    #[serde(default)]
+    pub browse_categories: Vec<BrowseCategory>,
+    /// Every class type, across disciplines.
+    #[serde(default)]
+    pub class_types: Vec<ClassType>,
+    /// The fitness disciplines.
+    #[serde(default)]
+    pub fitness_disciplines: Vec<Discipline>,
+    /// Fields spinstack does not model.
+    #[serde(flatten)]
+    pub extra: Unmodelled,
+}
+
+/// A browse category of the class library.
+#[derive(Debug, Clone, Deserialize)]
+#[non_exhaustive]
+pub struct BrowseCategory {
+    /// Its id.
+    pub id: String,
+    /// The slug a search takes, e.g. `cycling`.
+    pub slug: String,
+    /// Its name as displayed.
+    pub name: Option<String>,
+    /// Its position in Peloton's menus.
+    pub list_order: Option<i64>,
+    /// Fields spinstack does not model.
+    #[serde(flatten)]
+    pub extra: Unmodelled,
+}
+
+/// A fitness discipline.
+#[derive(Debug, Clone, Deserialize)]
+#[non_exhaustive]
+pub struct Discipline {
+    /// Its id, e.g. `cycling`.
+    pub id: String,
+    /// Its name as displayed.
+    pub name: Option<String>,
+    /// Fields spinstack does not model.
     #[serde(flatten)]
     pub extra: Unmodelled,
 }
@@ -300,6 +342,10 @@ pub struct ClassType {
     pub id: String,
     /// Its name, e.g. `Power Zone`.
     pub name: Option<String>,
+    /// The discipline it belongs to.
+    pub fitness_discipline: Option<String>,
+    /// Whether Peloton still uses it.
+    pub is_active: Option<bool>,
     /// Fields spinstack does not model.
     #[serde(flatten)]
     pub extra: Unmodelled,
@@ -429,7 +475,16 @@ fn string_or_number<'de, D: Deserializer<'de>>(deserializer: D) -> Result<String
 impl_extra!(Ride, instructor, join_tokens);
 impl_extra!(JoinTokens);
 impl_extra!(Instructor);
-impl_extra!(ClassPage, rides, instructors);
+impl_extra!(
+    ClassPage,
+    rides,
+    instructors,
+    browse_categories,
+    class_types,
+    fitness_disciplines
+);
+impl_extra!(BrowseCategory);
+impl_extra!(Discipline);
 impl_extra!(ClassType);
 impl_extra!(InstructorCue);
 impl_extra!(ClassFilters, filters, sorts);

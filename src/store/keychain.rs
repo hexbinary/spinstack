@@ -10,13 +10,12 @@
 use std::fmt;
 use std::path::{Path, PathBuf};
 
-use base64::Engine as _;
-use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use jiff::Timestamp;
 use secrecy::{ExposeSecret as _, SecretString};
 use security_framework::passwords::{
     delete_generic_password, get_generic_password, set_generic_password,
 };
+use std::fmt::Write as _;
 use zeroize::Zeroizing;
 
 use super::file::{blocking, decode, encode};
@@ -78,13 +77,18 @@ impl KeychainStore {
         state_dir: impl Into<PathBuf>,
     ) -> Self {
         let (service, account) = (service.into(), account.into());
-        // The state files are named after the item. base64url keeps the
-        // name safe as a file name and loses nothing, so two items never
-        // share a lock or a cooldown; the NUL separator cannot appear in
-        // either part's text, so ("a-b", "c") and ("a", "b-c") differ.
-        let name = format!(
-            "keychain-{}",
-            URL_SAFE_NO_PAD.encode(format!("{service}\0{account}"))
+        // The state files are named after the item, in lowercase hex: safe
+        // as a file name, and nothing is lost, so two items never share a
+        // lock or a cooldown. Not base64: macOS disks ignore case by
+        // default, and base64 names differing only in case would merge.
+        // The NUL separator cannot appear in either part's text, so
+        // ("a-b", "c") and ("a", "b-c") differ.
+        let name = format!("{service}\0{account}").bytes().fold(
+            String::from("keychain-"),
+            |mut name, byte| {
+                let _ = write!(name, "{byte:02x}");
+                name
+            },
         );
         let state = FileStore::new(state_dir.into().join(name));
         Self {
@@ -309,6 +313,9 @@ mod tests {
             ("my-app", "j_doe@example.test"),
             ("a-b", "c"),
             ("a", "b-c"),
+            // Their base64url names differ only in case.
+            ("my-app", "aa"),
+            ("my-app", "aG"),
         ]
         .into_iter()
         .map(|(service, account)| {
@@ -322,10 +329,15 @@ mod tests {
             let name = path.file_name().unwrap().to_str().unwrap();
             assert!(
                 name.bytes()
-                    .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_'),
+                    .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-'),
                 "{name}"
             );
-            assert!(!paths[..i].contains(path), "{path:?} shared");
+            // Compared without case, as a default macOS disk compares names.
+            let folded = |p: &PathBuf| p.to_string_lossy().to_lowercase();
+            assert!(
+                !paths[..i].iter().any(|seen| folded(seen) == folded(path)),
+                "{path:?} shared"
+            );
         }
     }
 }

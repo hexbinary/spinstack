@@ -23,6 +23,7 @@
 //! # }
 //! ```
 
+pub(crate) mod graphql;
 mod password;
 mod request;
 mod tokens;
@@ -43,6 +44,7 @@ use crate::store::{MemoryStore, TokenStore};
 use crate::{Error, TokenSet};
 
 const DEFAULT_API_BASE: &str = "https://api.onepeloton.com/";
+const DEFAULT_GATEWAY: &str = "https://gql-graphql-gateway.prod.k8s.onepeloton.com/graphql";
 const DEFAULT_PLATFORM: &str = "web";
 const DEFAULT_PACE: Duration = Duration::from_millis(500);
 const DEFAULT_RETRY_WAIT: Duration = Duration::from_secs(60);
@@ -69,6 +71,7 @@ pub(crate) struct Inner {
     auth: Authenticator,
     http: reqwest::Client,
     api_base: Url,
+    gateway: Url,
     store: Box<dyn TokenStore>,
     password: Option<PasswordSource>,
     /// The tokens in use. Held across a refresh, so concurrent requests
@@ -93,6 +96,7 @@ impl Client {
             store: None,
             password: None,
             api_base: crate::auth::constant_url(DEFAULT_API_BASE),
+            gateway: crate::auth::constant_url(DEFAULT_GATEWAY),
             platform: Some(DEFAULT_PLATFORM.to_owned()),
             pace: DEFAULT_PACE,
             retry_wait: DEFAULT_RETRY_WAIT,
@@ -128,6 +132,7 @@ pub struct ClientBuilder {
     store: Option<Box<dyn TokenStore>>,
     password: Option<PasswordSource>,
     api_base: Url,
+    gateway: Url,
     platform: Option<String>,
     pace: Duration,
     retry_wait: Duration,
@@ -159,6 +164,15 @@ impl ClientBuilder {
     #[must_use]
     pub fn api_base(mut self, url: Url) -> Self {
         self.api_base = url;
+        self
+    }
+
+    /// The GraphQL gateway's URL, used for the Stack and the schedule.
+    /// Default Peloton's production gateway. For tests against a mock
+    /// server.
+    #[must_use]
+    pub fn gateway(mut self, url: Url) -> Self {
+        self.gateway = url;
         self
     }
 
@@ -228,6 +242,7 @@ impl ClientBuilder {
                 auth,
                 http,
                 api_base: self.api_base,
+                gateway: self.gateway,
                 store: self
                     .store
                     .unwrap_or_else(|| Box::new(MemoryStore::default())),

@@ -1,0 +1,383 @@
+//! The Stack and the schedule against a fake gateway that keeps state, can
+//! ignore writes while answering success (as the real one does), and can
+//! refuse. Every value is synthetic.
+
+mod common;
+
+use std::sync::Mutex;
+use std::sync::atomic::{AtomicBool, Ordering};
+
+use common::builder;
+use jiff::{SignedDuration, Timestamp};
+use serde_json::{Value, json};
+use spinstack::ids::{ClassToken, RideId};
+use spinstack::{Client, Error};
+use url::Url;
+use wiremock::matchers::{method, path};
+use wiremock::{Mock, MockServer, Request, Respond, ResponseTemplate};
+
+fn token(n: u8) -> ClassToken {
+    let ride: RideId = format!("{:032x}", 0xbb00 + u32::from(n)).parse().unwrap();
+    ClassToken::from_ride(&ride)
+}
+
+fn at(hours_from_now: i64) -> Timestamp {
+    // Whole seconds, as the gateway keeps them.
+    let now = Timestamp::from_second(Timestamp::now().as_second()).unwrap();
+    now.checked_add(SignedDuration::from_hours(hours_from_now))
+        .unwrap()
+}
+
+struct Item {
+    id: String,
+    token: String,
+    start: Timestamp,
+}
+
+#[derive(Default)]
+struct Gateway {
+    stack: Mutex<Vec<String>>,
+    calendar: Mutex<Vec<Item>>,
+    operations: Mutex<Vec<String>>,
+    /// Answer success without applying writes.
+    ignore_writes: AtomicBool,
+    /// Refuse every attempt to schedule.
+    refuse_scheduling: AtomicBool,
+    /// Answer every request with GraphQL errors.
+    errors: AtomicBool,
+}
+
+impl Gateway {
+    fn stack_json(&self) -> Value {
+        let stack = self.stack.lock().unwrap();
+        json!({
+            "numClasses": stack.len(),
+            "totalTime": 0,
+            "userStack": {
+                "stackedClassList": stack.iter().map(|t| json!({ "pelotonClassId": t })).collect::<Vec<_>>(),
+            },
+        })
+    }
+
+    fn item_json(item: &Item) -> Value {
+        json!({
+            "__typename": "ScheduledClass",
+            "id": item.id,
+            "scheduledStartTime": item.start.to_string(),
+            "scheduledEndTime": item.start.checked_add(SignedDuration::from_mins(30)).unwrap().to_string(),
+            "scheduleSource": "MEMBER",
+            "isScheduled": true,
+            "joinToken": item.token,
+            "pelotonClass": { "id": item.token },
+        })
+    }
+
+    fn operations(&self) -> Vec<String> {
+        self.operations.lock().unwrap().clone()
+    }
+
+    fn writes_apply(&self) -> bool {
+        !self.ignore_writes.load(Ordering::SeqCst)
+    }
+}
+
+impl Respond for &'static Gateway {
+    fn respond(&self, request: &Request) -> ResponseTemplate {
+        let body: Value = serde_json::from_slice(&request.body).unwrap();
+        let operation = body["operationName"].as_str().unwrap_or("").to_owned();
+        let vars = &body["variables"];
+        self.operations.lock().unwrap().push(operation.clone());
+        if self.errors.load(Ordering::SeqCst) {
+            return ResponseTemplate::new(200).set_body_json(json!({
+                "data": null,
+                "errors": [{
+                    "message": "Variable $input got invalid value synthetic-echoed-input",
+                    "extensions": { "code": "BAD_USER_INPUT" },
+                }],
+            }));
+        }
+        let data = match operation.as_str() {
+            "ViewUserStack" => json!({ "viewUserStack": self.stack_json() }),
+            "ModifyStack" => {
+                if self.writes_apply() {
+                    self.stack.lock().unwrap().clear();
+                }
+                json!({ "modifyStack": self.stack_json() })
+            }
+            "AddClassToStack" => {
+                if self.writes_apply() {
+                    let token = vars["input"]["pelotonClassId"].as_str().unwrap().to_owned();
+                    self.stack.lock().unwrap().push(token);
+                }
+                json!({ "addClassToStack": self.stack_json() })
+            }
+            "UserScheduledItemsList" => {
+                let from: Timestamp = vars["startTime"].as_str().unwrap().parse().unwrap();
+                let to: Timestamp = vars["endTime"].as_str().unwrap().parse().unwrap();
+                let mut items: Vec<Value> = self
+                    .calendar
+                    .lock()
+                    .unwrap()
+                    .iter()
+                    .filter(|item| item.start >= from && item.start <= to)
+                    .map(Gateway::item_json)
+                    .collect();
+                // Another kind of calendar entry, which is not a class.
+                items.push(json!({ "__typename": "ScheduledSession" }));
+                json!({ "userScheduledItemsList": {
+                    "__typename": "YourScheduleItemList",
+                    "yourScheduleItems": items,
+                }})
+            }
+            "AddClassToSchedule" => {
+                if self.refuse_scheduling.load(Ordering::SeqCst) {
+                    json!({ "addClassToSchedule": {
+                        "__typename": "CannotScheduleClassError",
+                        "message": "outside the window",
+                    }})
+                } else {
+                    let mut calendar = self.calendar.lock().unwrap();
+                    let item = Item {
+                        id: format!("synthetic-item-{}", calendar.len() + 1),
+                        token: vars["input"]["id"].as_str().unwrap().to_owned(),
+                        start: vars["input"]["scheduledStartTime"]
+                            .as_str()
+                            .unwrap()
+                            .parse()
+                            .unwrap(),
+                    };
+                    let answer = Gateway::item_json(&item);
+                    if self.writes_apply() {
+                        calendar.push(item);
+                    }
+                    json!({ "addClassToSchedule": answer })
+                }
+            }
+            "RemoveClassFromSchedule" => {
+                let id = vars["id"].as_str().unwrap();
+                let mut calendar = self.calendar.lock().unwrap();
+                match calendar.iter().position(|item| item.id == id) {
+                    Some(index) => {
+                        let answer = Gateway::item_json(&calendar[index]);
+                        if self.writes_apply() {
+                            calendar.remove(index);
+                        }
+                        json!({ "removeClassFromSchedule": answer })
+                    }
+                    None => json!({ "removeClassFromSchedule": {
+                        "__typename": "ScheduledClassDoesNotExistError",
+                    }}),
+                }
+            }
+            other => panic!("unexpected operation {other}"),
+        };
+        ResponseTemplate::new(200).set_body_json(json!({ "data": data }))
+    }
+}
+
+async fn setup() -> (MockServer, &'static Gateway, Client) {
+    let server = MockServer::start().await;
+    // Leaked so the responder can hold it for the server's lifetime: a test
+    // process is short-lived.
+    let gateway: &'static Gateway = Box::leak(Box::default());
+    Mock::given(method("POST"))
+        .and(path("/graphql"))
+        .respond_with(gateway)
+        .mount(&server)
+        .await;
+    let client = client_with_gateway(&server).await;
+    (server, gateway, client)
+}
+
+async fn client_with_gateway(server: &MockServer) -> Client {
+    let gateway = Url::parse(&server.uri()).unwrap().join("/graphql").unwrap();
+    builder(server).await.gateway(gateway).build().unwrap()
+}
+
+#[tokio::test]
+async fn set_stack_clears_adds_in_order_and_reads_back() {
+    let (server, gateway, client) = setup().await;
+    gateway.stack.lock().unwrap().push(token(9).to_string());
+
+    let stack = client.set_stack(&[token(1), token(2)]).await.unwrap();
+
+    assert_eq!(stack.ride_ids(), [token(1).ride_id(), token(2).ride_id()]);
+    assert_eq!(
+        gateway.operations(),
+        [
+            "ModifyStack",
+            "AddClassToStack",
+            "AddClassToStack",
+            "ViewUserStack"
+        ]
+    );
+    // The class token is sent exactly, with the bearer token.
+    let requests = server.received_requests().await.unwrap();
+    let add: Value = serde_json::from_slice(&requests[1].body).unwrap();
+    assert_eq!(
+        add["variables"]["input"]["pelotonClassId"],
+        token(1).as_str()
+    );
+    assert_eq!(
+        requests[1].headers.get("authorization").unwrap(),
+        "Bearer access-1"
+    );
+}
+
+#[tokio::test]
+async fn add_and_clear_are_read_back() {
+    let (_server, gateway, client) = setup().await;
+
+    let stack = client.add_to_stack(&token(1)).await.unwrap();
+    assert_eq!(stack.ride_ids(), [token(1).ride_id()]);
+    assert_eq!(stack.num_classes, Some(1));
+
+    client.clear_stack().await.unwrap();
+    assert_eq!(client.stack().await.unwrap().classes.len(), 0);
+    assert_eq!(
+        gateway.operations(),
+        [
+            "AddClassToStack",
+            "ViewUserStack",
+            "ModifyStack",
+            "ViewUserStack",
+            "ViewUserStack"
+        ]
+    );
+}
+
+#[tokio::test]
+async fn stack_writes_the_gateway_ignored_are_not_reflected() {
+    let (_server, gateway, client) = setup().await;
+    gateway.stack.lock().unwrap().push(token(9).to_string());
+    gateway.ignore_writes.store(true, Ordering::SeqCst);
+
+    let err = client.add_to_stack(&token(1)).await.unwrap_err();
+    assert!(matches!(err, Error::NotReflected { .. }), "{err:?}");
+    let err = client.clear_stack().await.unwrap_err();
+    assert!(matches!(err, Error::NotReflected { .. }), "{err:?}");
+    let err = client.set_stack(&[token(1)]).await.unwrap_err();
+    let Error::NotReflected { expected, found } = &err else {
+        panic!("expected NotReflected, got {err:?}");
+    };
+    assert_eq!(expected, &format!("[{}]", token(1).ride_id()));
+    assert_eq!(found, &format!("[{}]", token(9).ride_id()));
+}
+
+#[tokio::test]
+async fn graphql_errors_carry_codes_not_messages() {
+    let (_server, gateway, client) = setup().await;
+    gateway.errors.store(true, Ordering::SeqCst);
+
+    let err = client.stack().await.unwrap_err();
+    let Error::GraphQl { codes } = &err else {
+        panic!("expected GraphQl, got {err:?}");
+    };
+    assert_eq!(codes, &["BAD_USER_INPUT"]);
+    assert!(!format!("{err:?} {err}").contains("synthetic-echoed-input"));
+}
+
+#[tokio::test]
+async fn an_unreadable_stacked_token_names_where() {
+    let (_server, gateway, client) = setup().await;
+    gateway
+        .stack
+        .lock()
+        .unwrap()
+        .push("bm90LWEtdG9rZW4=".to_owned());
+
+    let err = client.stack().await.unwrap_err();
+    let Error::Decode { path } = &err else {
+        panic!("expected Decode, got {err:?}");
+    };
+    assert_eq!(
+        path,
+        "data.viewUserStack.userStack.stackedClassList[0].pelotonClassId"
+    );
+}
+
+#[tokio::test]
+async fn scheduling_is_read_back_and_unscheduling_too() {
+    let (_server, gateway, client) = setup().await;
+    let start = at(24);
+
+    let item = client.schedule_class(&token(1), start).await.unwrap();
+    assert_eq!(item.scheduled_start_time, Some(start));
+    assert_eq!(item.ride_id().as_ref(), Some(token(1).ride_id()));
+    assert_eq!(item.is_scheduled, Some(true));
+
+    // Only classes are listed, not other kinds of calendar entry.
+    let listed = client.schedule(at(0), at(48)).await.unwrap();
+    assert_eq!(listed, std::slice::from_ref(&item));
+
+    client.unschedule(&item).await.unwrap();
+    assert_eq!(client.schedule(at(0), at(48)).await.unwrap().len(), 0);
+    assert_eq!(
+        gateway.operations(),
+        [
+            "AddClassToSchedule",
+            "UserScheduledItemsList",
+            "UserScheduledItemsList",
+            "RemoveClassFromSchedule",
+            "UserScheduledItemsList",
+            "UserScheduledItemsList"
+        ]
+    );
+}
+
+#[tokio::test]
+async fn a_refused_schedule_is_an_error_not_a_success() {
+    let (_server, gateway, client) = setup().await;
+    gateway.refuse_scheduling.store(true, Ordering::SeqCst);
+
+    let err = client
+        .schedule_class(&token(1), at(24 * 30))
+        .await
+        .unwrap_err();
+    let Error::Refused { kind } = &err else {
+        panic!("expected Refused, got {err:?}");
+    };
+    assert_eq!(kind, "CannotScheduleClassError");
+    // Nothing to read back after a refusal.
+    assert_eq!(gateway.operations(), ["AddClassToSchedule"]);
+}
+
+#[tokio::test]
+async fn unscheduling_an_entry_already_gone_is_refused() {
+    let (_server, _gateway, client) = setup().await;
+    let item = client.schedule_class(&token(1), at(24)).await.unwrap();
+    client.unschedule(&item).await.unwrap();
+
+    let err = client.unschedule(&item).await.unwrap_err();
+    let Error::Refused { kind } = &err else {
+        panic!("expected Refused, got {err:?}");
+    };
+    assert_eq!(kind, "ScheduledClassDoesNotExistError");
+}
+
+#[tokio::test]
+async fn schedule_writes_the_gateway_ignored_are_not_reflected() {
+    let (_server, gateway, client) = setup().await;
+    let kept = client.schedule_class(&token(1), at(24)).await.unwrap();
+    gateway.ignore_writes.store(true, Ordering::SeqCst);
+
+    let err = client.schedule_class(&token(2), at(30)).await.unwrap_err();
+    assert!(matches!(err, Error::NotReflected { .. }), "{err:?}");
+    let err = client.unschedule(&kept).await.unwrap_err();
+    assert!(matches!(err, Error::NotReflected { .. }), "{err:?}");
+}
+
+#[tokio::test]
+async fn graphql_raw_returns_the_whole_answer() {
+    let (_server, gateway, client) = setup().await;
+    gateway.errors.store(true, Ordering::SeqCst);
+
+    let answer = client
+        .graphql_raw(
+            "query ViewUserStack { viewUserStack { numClasses } }",
+            json!({}),
+        )
+        .await
+        .unwrap();
+    assert_eq!(answer["errors"][0]["extensions"]["code"], "BAD_USER_INPUT");
+}

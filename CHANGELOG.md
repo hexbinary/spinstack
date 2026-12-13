@@ -50,6 +50,18 @@ follows [Semantic Versioning](https://semver.org/).
   `workouts`.
 - `Ride::class_token`: Peloton's own join token when it parses and names
   the class, otherwise one built from the id.
+- The Stack (`stack` module): `Client::stack`, `add_to_stack`,
+  `clear_stack` and `set_stack`, each write read back; a write the Stack
+  does not show is `Error::NotReflected`.
+- The schedule (`schedule` module): `Client::schedule`, `schedule_class`
+  and `unschedule`, read back the same way; refusals the gateway encodes
+  as error types (`CannotScheduleClassError`,
+  `ScheduledClassDoesNotExistError`) are `Error::Refused`.
+- `Client::graphql_raw` for gateway operations spinstack has no method
+  for; `ClientBuilder::gateway`. Errors `Refused` and `GraphQl` (codes
+  only, never messages). `ClassToken` implements serde.
+- Example `writes`: a live round trip through the Stack and the schedule
+  that restores both, behind an explicit flag.
 - `Unmodelled`: the type of every `extra` field. Its `Debug` lists field
   names only, because Peloton's responses carry personal data and even
   third-party tokens (`/api/me` includes a `facebook_access_token`).

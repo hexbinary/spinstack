@@ -182,6 +182,21 @@ impl fmt::Display for ClassToken {
     }
 }
 
+impl Serialize for ClassToken {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.serialize_str(&self.encoded)
+    }
+}
+
+/// Goes through `FromStr`: a token read from a response is checked exactly
+/// like one parsed from user input, and keeps its exact string.
+impl<'de> Deserialize<'de> for ClassToken {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let raw = String::deserialize(deserializer)?;
+        raw.parse().map_err(serde::de::Error::custom)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

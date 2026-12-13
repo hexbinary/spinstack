@@ -67,6 +67,22 @@ pub enum Error {
     #[error("password source failed")]
     PasswordUnavailable(#[source] Box<dyn std::error::Error + Send + Sync>),
 
+    /// Peloton's gateway declined the operation and said why with an error
+    /// type, e.g. `CannotScheduleClassError`.
+    #[error("Peloton refused the operation: {kind}")]
+    Refused {
+        /// The gateway's error type name.
+        kind: String,
+    },
+
+    /// The gateway answered with GraphQL errors. Their messages are left
+    /// out: they can repeat the input sent.
+    #[error("GraphQL errors from Peloton's gateway (codes: {codes:?})")]
+    GraphQl {
+        /// The errors' `extensions.code` values, where they have one.
+        codes: Vec<String>,
+    },
+
     /// The requested object does not exist, or is not visible to this
     /// account.
     #[error("not found")]

@@ -17,6 +17,20 @@ pub(crate) trait Extra {
     fn log_nested(&self) {}
 }
 
+/// Decodes `value` as `T`; a failure names its path under `prefix`.
+pub(crate) fn value<T: DeserializeOwned>(value: Value, prefix: &str) -> Result<T, Error> {
+    serde_path_to_error::deserialize(value).map_err(|err| {
+        let path = err.path().to_string();
+        Error::Decode {
+            path: if path == "." {
+                prefix.to_owned()
+            } else {
+                format!("{prefix}.{path}")
+            },
+        }
+    })
+}
+
 /// Implements [`Extra`] for a response type with an `extra` field; the
 /// listed fields (each a `Vec` or an `Option` of response types) are logged
 /// as nested types.

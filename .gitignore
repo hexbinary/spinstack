@@ -4,3 +4,4 @@
 *.har
 .env
 .env.*
+stack-backup.json

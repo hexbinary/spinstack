@@ -60,6 +60,16 @@ impl Client {
         self.send(|http| http.get(url.clone())).await
     }
 
+    /// POSTs `body` as JSON to `url` and returns the body of a successful
+    /// response.
+    pub(crate) async fn post_json(
+        &self,
+        url: &Url,
+        body: &serde_json::Value,
+    ) -> Result<Vec<u8>, Error> {
+        self.send(|http| http.post(url.clone()).json(body)).await
+    }
+
     /// Sends the request `build` makes, with the token, pacing and retries.
     /// `build` runs again for each attempt.
     async fn send(

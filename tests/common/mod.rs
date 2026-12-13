@@ -7,18 +7,19 @@ use secrecy::SecretString;
 use serde_json::Value;
 use spinstack::auth::AuthConfig;
 use spinstack::store::{MemoryStore, TokenStore as _};
-use spinstack::{Client, TokenSet};
+use spinstack::{Client, ClientBuilder, TokenSet};
 use url::Url;
 use wiremock::MockServer;
 
 /// A fixture from `tests/fixtures/`.
+#[allow(dead_code)] // Not every test file uses it.
 pub(crate) fn fixture(name: &str) -> Value {
     let path = format!("{}/tests/fixtures/{name}", env!("CARGO_MANIFEST_DIR"));
     serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap()
 }
 
-/// A client for `server`, holding valid tokens, unpaced.
-pub(crate) async fn client(server: &MockServer) -> Client {
+/// A client builder for `server`, holding valid tokens, unpaced.
+pub(crate) async fn builder(server: &MockServer) -> ClientBuilder {
     let store = MemoryStore::new();
     store
         .save(&TokenSet {
@@ -37,6 +38,10 @@ pub(crate) async fn client(server: &MockServer) -> Client {
     .api_base(base)
     .token_store(store)
     .pace(Duration::ZERO)
-    .build()
-    .unwrap()
+}
+
+/// A client for `server`, holding valid tokens, unpaced.
+#[allow(dead_code)] // Not every test file uses it.
+pub(crate) async fn client(server: &MockServer) -> Client {
+    builder(server).await.build().unwrap()
 }

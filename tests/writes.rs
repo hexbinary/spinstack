@@ -475,3 +475,50 @@ async fn a_scheduled_class_is_found_by_id_until_removed() {
     client.unschedule(&item).await.unwrap();
     assert_eq!(client.scheduled_class(&item.id).await.unwrap(), None);
 }
+
+#[tokio::test]
+async fn a_rejected_document_is_a_graphql_error_not_a_bare_400() {
+    let server = MockServer::start().await;
+    Mock::given(method("POST"))
+        .and(path("/graphql"))
+        .respond_with(ResponseTemplate::new(400).set_body_json(json!({
+            "errors": [{
+                "message": "Unknown argument \"zzzProbe\" on field \"Mutation.synthetic\".",
+                "extensions": { "code": "GRAPHQL_VALIDATION_FAILED" },
+            }],
+        })))
+        .mount(&server)
+        .await;
+    let client = client_with_gateway(&server).await;
+
+    let err = client.stack().await.unwrap_err();
+    let Error::GraphQl { codes } = &err else {
+        panic!("expected GraphQl, got {err:?}");
+    };
+    assert_eq!(codes, &["GRAPHQL_VALIDATION_FAILED"]);
+    // The raw call returns the whole answer, messages included.
+    let answer = client
+        .graphql_raw(
+            "mutation { synthetic(zzzProbe: 1) { __typename } }",
+            json!({}),
+        )
+        .await
+        .unwrap();
+    assert_eq!(
+        answer["errors"][0]["extensions"]["code"],
+        "GRAPHQL_VALIDATION_FAILED"
+    );
+}
+
+#[tokio::test]
+async fn a_400_from_the_rest_api_is_still_an_upstream_error() {
+    let server = MockServer::start().await;
+    Mock::given(path("/api/me"))
+        .respond_with(ResponseTemplate::new(400).set_body_json(json!({ "detail": "x" })))
+        .mount(&server)
+        .await;
+    let client = client_with_gateway(&server).await;
+
+    let err = client.me().await.unwrap_err();
+    assert!(matches!(err, Error::Upstream { status: 400 }), "{err:?}");
+}

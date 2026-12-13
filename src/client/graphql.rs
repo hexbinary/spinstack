@@ -72,7 +72,7 @@ impl Client {
     /// returned value, not an `Err`.
     pub async fn graphql_raw(&self, document: &str, variables: Value) -> Result<Value, Error> {
         let body = json!({ "query": document, "variables": variables });
-        decode::json(&self.post_json(&self.inner.gateway, &body).await?)
+        decode::json(&self.post_gateway(&body).await?)
     }
 
     /// Sends operation `operation` and decodes its `data` as `T`.
@@ -87,7 +87,7 @@ impl Client {
             "query": document,
             "variables": variables,
         });
-        let response: Response = decode::json(&self.post_json(&self.inner.gateway, &body).await?)?;
+        let response: Response = decode::json(&self.post_gateway(&body).await?)?;
         if !response.errors.is_empty() {
             return Err(Error::GraphQl {
                 codes: response

@@ -92,7 +92,13 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
             return Err(format!("refusing to send a mutation without zzzProbe: {question}").into());
         }
         println!("== {question}");
-        let answer = client.graphql_raw(document, json!({})).await?;
+        let answer = match client.graphql_raw(document, json!({})).await {
+            Ok(answer) => answer,
+            Err(err) => {
+                println!("   request failed: {err}");
+                continue;
+            }
+        };
         let executed = answer
             .get("data")
             .and_then(Value::as_object)

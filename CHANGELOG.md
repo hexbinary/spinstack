@@ -80,6 +80,10 @@ follows [Semantic Versioning](https://semver.org/).
 - `Client::graphql_raw` for gateway operations spinstack has no method
   for; `ClientBuilder::gateway`. Errors `Refused` and `GraphQl` (codes
   only, never messages). `ClassToken` implements serde.
+- A 400 from the gateway is read as a GraphQL answer: a document it
+  rejects is `Error::GraphQl` with its codes (and `graphql_raw` returns
+  the errors), not a bare `Upstream { status: 400 }`. A 400 from the REST
+  API is unchanged.
 - Example `writes`: a live round trip through the Stack and the schedule
   that restores both, behind an explicit flag.
 - `Unmodelled`: the type of every `extra` field. Its `Debug` lists field

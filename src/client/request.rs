@@ -57,7 +57,7 @@ impl Client {
         if !query.is_empty() {
             url.query_pairs_mut().extend_pairs(query);
         }
-        self.send(|http| http.get(url.clone())).await
+        self.send(|http| http.get(url.clone()), false).await
     }
 
     /// POSTs `body` as JSON to `url` and returns the body of a successful
@@ -67,14 +67,27 @@ impl Client {
         url: &Url,
         body: &serde_json::Value,
     ) -> Result<Vec<u8>, Error> {
-        self.send(|http| http.post(url.clone()).json(body)).await
+        self.send(|http| http.post(url.clone()).json(body), false)
+            .await
+    }
+
+    /// POSTs a GraphQL request to the gateway. A 400 is an answer too: the
+    /// gateway rejects a document that fails validation with 400 and the
+    /// errors in the body (as the GraphQL-over-HTTP spec allows), and those
+    /// errors are what the caller needs.
+    pub(crate) async fn post_gateway(&self, body: &serde_json::Value) -> Result<Vec<u8>, Error> {
+        let url = &self.inner.gateway;
+        self.send(|http| http.post(url.clone()).json(body), true)
+            .await
     }
 
     /// Sends the request `build` makes, with the token, pacing and retries.
-    /// `build` runs again for each attempt.
+    /// `build` runs again for each attempt. With `bad_request_has_body`, a
+    /// 400's body is returned like a success's.
     async fn send(
         &self,
         build: impl Fn(&reqwest::Client) -> RequestBuilder,
+        bad_request_has_body: bool,
     ) -> Result<Vec<u8>, Error> {
         let mut renewed = false;
         let mut retried_rate_limit = false;
@@ -91,7 +104,7 @@ impl Client {
                 .send()
                 .await?;
             let status = response.status();
-            if status.is_success() {
+            if status.is_success() || (bad_request_has_body && status == StatusCode::BAD_REQUEST) {
                 return Ok(response.bytes().await?.to_vec());
             }
             match status {

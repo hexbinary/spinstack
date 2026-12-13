@@ -60,8 +60,8 @@ mod token;
 mod unmodelled;
 pub mod workouts;
 
-pub use account::Me;
-pub use classes::{ClassDetails, ClassPage, ClassQuery, Instructor, Ride};
+pub use account::{AchievementCategory, Me, Overview};
+pub use classes::{ClassDetails, ClassPage, ClassQuery, Instructor, LibraryMetadata, Ride};
 pub use client::{Client, ClientBuilder, PasswordSource};
 pub use error::{Error, StoreError};
 pub use performance::PerformanceGraph;

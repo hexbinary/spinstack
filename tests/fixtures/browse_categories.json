@@ -1,0 +1,18 @@
+{
+  "browse_categories": [
+    {
+      "id": "ffffffffffffffffffffffffffffff01",
+      "slug": "cycling",
+      "name": "Cycling",
+      "list_order": 1,
+      "has_limited_rides": false,
+      "flags": []
+    },
+    {
+      "id": "ffffffffffffffffffffffffffffff02",
+      "slug": "yoga",
+      "name": "Yoga",
+      "list_order": 2
+    }
+  ]
+}

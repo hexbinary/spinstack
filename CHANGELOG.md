@@ -64,6 +64,11 @@ follows [Semantic Versioning](https://semver.org/).
   (`ScheduleEntry`); `Client::scheduled_class` finds one by id.
 - `ClassSort::Trending`; `ClassPage` types the library's browse
   categories, class types and disciplines.
+- `Client::overview` (streaks, personal records, workout and
+  achievement counts) and `Client::achievements` (by category).
+- `Client::browse_categories` and `Client::library_metadata` (every class
+  type, instructor past and present, equipment, difficulty level, locale
+  and device name, with display names).
 - `Client::requests_made`: API and gateway requests sent, retries
   included.
 - `docs/gateway.md`: the gateway's behaviour as observed on a real

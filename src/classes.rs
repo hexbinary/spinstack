@@ -449,6 +449,79 @@ pub struct SortValue {
     pub desc: bool,
 }
 
+/// The library's vocabulary, from `/api/ride/metadata_mappings`: every
+/// class type, piece of equipment, difficulty level and so on, with ids
+/// and display names. Includes instructors who no longer teach.
+#[derive(Debug, Clone, Deserialize)]
+#[non_exhaustive]
+pub struct LibraryMetadata {
+    /// Every class type.
+    #[serde(default)]
+    pub class_types: Vec<ClassType>,
+    /// Every instructor, past ones included.
+    #[serde(default)]
+    pub instructors: Vec<Instructor>,
+    /// The fitness disciplines.
+    #[serde(default)]
+    pub fitness_disciplines: Vec<Discipline>,
+    /// Equipment classes call for.
+    #[serde(default)]
+    pub equipment: Vec<Equipment>,
+    /// Difficulty levels.
+    #[serde(default)]
+    pub difficulty_levels: Vec<Label>,
+    /// Content formats, e.g. audio and video.
+    #[serde(default)]
+    pub content_formats: Vec<Label>,
+    /// Class languages.
+    #[serde(default)]
+    pub locales: Vec<Label>,
+    /// Display names for Peloton's device types (a workout's `device_type`).
+    #[serde(default)]
+    pub device_type_display_names: Vec<Label>,
+    /// Fields spinstack does not model.
+    #[serde(flatten)]
+    pub extra: Unmodelled,
+}
+
+/// A piece of equipment.
+#[derive(Debug, Clone, Deserialize)]
+#[non_exhaustive]
+pub struct Equipment {
+    /// Its id.
+    pub id: String,
+    /// Its identifier, e.g. `dumbbells`.
+    pub slug: Option<String>,
+    /// Its name as displayed.
+    pub name: Option<String>,
+    /// Fields spinstack does not model.
+    #[serde(flatten)]
+    pub extra: Unmodelled,
+}
+
+/// A value and its display name. Peloton keys these lists differently
+/// (`id`, `slug`, `locale`, `device_type`); `key` is whichever it sent.
+#[derive(Debug, Clone, Deserialize)]
+#[non_exhaustive]
+pub struct Label {
+    /// The value, e.g. `beginner`, `en-US`, `home_bike_v1`.
+    #[serde(alias = "id", alias = "slug", alias = "locale", alias = "device_type")]
+    pub key: String,
+    /// Its name as displayed.
+    pub display_name: Option<String>,
+    /// Fields spinstack does not model.
+    #[serde(flatten)]
+    pub extra: Unmodelled,
+}
+
+#[derive(Deserialize)]
+struct BrowseCategories {
+    #[serde(default)]
+    browse_categories: Vec<BrowseCategory>,
+    #[serde(flatten)]
+    extra: Unmodelled,
+}
+
 /// One page of instructors.
 #[derive(Deserialize)]
 struct InstructorPage {
@@ -492,6 +565,20 @@ impl_extra!(Filter, values);
 impl_extra!(FilterValue);
 impl_extra!(SortOption);
 impl_extra!(InstructorPage, data);
+impl_extra!(
+    LibraryMetadata,
+    class_types,
+    instructors,
+    fitness_disciplines,
+    equipment,
+    difficulty_levels,
+    content_formats,
+    locales,
+    device_type_display_names
+);
+impl_extra!(Equipment);
+impl_extra!(Label);
+impl_extra!(BrowseCategories, browse_categories);
 
 impl decode::Extra for ClassDetails {
     const NAME: &'static str = "ClassDetails";
@@ -558,6 +645,31 @@ impl Client {
             }
         }
         Ok(all)
+    }
+
+    /// The library's browse categories (`cycling`, `yoga`, ...): the values
+    /// [`ClassQuery::new`] takes.
+    ///
+    /// # Errors
+    ///
+    /// As [`Client::get_json`].
+    pub async fn browse_categories(&self) -> Result<Vec<BrowseCategory>, Error> {
+        let url = self.api_url("/api/browse_categories")?;
+        let all: BrowseCategories =
+            decode::typed(&self.get(&url, &[("library_type", "on_demand")]).await?)?;
+        Ok(all.browse_categories)
+    }
+
+    /// The library's vocabulary: class types, instructors (past ones too),
+    /// equipment, difficulty levels, languages and other ids with their
+    /// display names.
+    ///
+    /// # Errors
+    ///
+    /// As [`Client::get_json`].
+    pub async fn library_metadata(&self) -> Result<LibraryMetadata, Error> {
+        let url = self.api_url("/api/ride/metadata_mappings")?;
+        decode::typed(&self.get(&url, &[]).await?)
     }
 
     /// The filters and sorts the library offers for `discipline`.

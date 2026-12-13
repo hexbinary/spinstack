@@ -59,6 +59,35 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
         me.extra.len()
     );
 
+    let overview = client.overview().await?;
+    let records: usize = overview
+        .personal_records
+        .iter()
+        .map(|g| g.records.len())
+        .sum();
+    let linked = overview
+        .personal_records
+        .iter()
+        .flat_map(|g| &g.records)
+        .filter(|r| r.workout().is_some())
+        .count();
+    println!(
+        "overview: streaks {}; {records} personal records ({linked} with a valid workout id); workout counts {}; achievement counts {}",
+        yes(overview.streaks.is_some()),
+        yes(overview.workout_counts.is_some()),
+        yes(overview.achievement_counts.is_some()),
+    );
+    let achievements = client.achievements().await?;
+    let earned = achievements
+        .iter()
+        .flat_map(|c| &c.achievements)
+        .filter(|a| a.count.unwrap_or(0) > 0)
+        .count();
+    println!(
+        "achievements: {} categories; {earned} kinds earned",
+        achievements.len()
+    );
+
     let page = client.workouts(0, 10).await?;
     println!(
         "workouts: {} on page 0 of {:?} ({:?} in all); show_next {}",
@@ -168,6 +197,18 @@ async fn check_classes(
 
     let instructors = client.instructors().await?;
     println!("instructors: {}", instructors.len());
+    let categories = client.browse_categories().await?;
+    println!("browse categories: {}", categories.len());
+    let meta = client.library_metadata().await?;
+    println!(
+        "library metadata: {} class types, {} instructors, {} equipment, {} difficulty levels, {} locales, {} device names",
+        meta.class_types.len(),
+        meta.instructors.len(),
+        meta.equipment.len(),
+        meta.difficulty_levels.len(),
+        meta.locales.len(),
+        meta.device_type_display_names.len(),
+    );
     let filters = client.class_filters("cycling").await?;
     let names: Vec<&str> = filters.filters.iter().map(|f| f.name.as_str()).collect();
     println!(

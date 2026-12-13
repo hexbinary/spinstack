@@ -1,0 +1,66 @@
+{
+  "class_types": [
+    {
+      "id": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeee01",
+      "name": "Synthetic Type",
+      "display_name": "Synthetic Type",
+      "fitness_discipline": "cycling",
+      "is_active": false,
+      "list_order": 1
+    }
+  ],
+  "instructors": [
+    {
+      "id": "cccccccccccccccccccccccccccccc09",
+      "name": "Retired Synthetic Instructor",
+      "is_active": false,
+      "fitness_disciplines": [
+        "cycling"
+      ]
+    }
+  ],
+  "fitness_disciplines": [
+    {
+      "id": "cycling",
+      "name": "Cycling",
+      "is_relevant_to_platform": true
+    }
+  ],
+  "equipment": [
+    {
+      "id": "dddddddddddddddddddddddddddddd09",
+      "slug": "synthetic_weights",
+      "name": "Synthetic Weights",
+      "icon_url": "https://example.test/w.png"
+    }
+  ],
+  "difficulty_levels": [
+    {
+      "slug": "beginner",
+      "display_name": "Beginner"
+    }
+  ],
+  "content_formats": [
+    {
+      "id": "audio",
+      "display_name": "Audio"
+    }
+  ],
+  "locales": [
+    {
+      "locale": "en-US",
+      "display_name": "English"
+    }
+  ],
+  "device_type_display_names": [
+    {
+      "device_type": "home_bike_v1",
+      "display_name": "Bike"
+    }
+  ],
+  "content_focus_labels": [
+    {
+      "eeeeeeeeeeeeeeeeeeeeeeeeeeeeee05": "Synthetic Focus"
+    }
+  ]
+}

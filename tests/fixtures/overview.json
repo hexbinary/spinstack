@@ -1,0 +1,79 @@
+{
+  "id": "0123456789abcdef0123456789abcdef",
+  "streaks": {
+    "current_daily": 2,
+    "current_weekly": 5,
+    "best_weekly": 12,
+    "start_date_of_current_daily": null,
+    "start_date_of_current_weekly": null
+  },
+  "personal_records": [
+    {
+      "slug": "cycling",
+      "name": "Cycling",
+      "first_workout_date": "2027-01-01",
+      "reset_date": null,
+      "records": [
+        {
+          "slug": "1800",
+          "name": "30 min",
+          "raw_value": 360.75,
+          "value": 361,
+          "unit": "kj",
+          "unit_slug": "kj",
+          "workout_date": "2027-01-02",
+          "workout_id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa1"
+        },
+        {
+          "slug": "2700",
+          "name": "45 min",
+          "raw_value": 500.0,
+          "value": 500,
+          "unit": "kj",
+          "unit_slug": "kj",
+          "workout_date": "2027-01-03",
+          "workout_id": "not-a-workout-id"
+        }
+      ]
+    }
+  ],
+  "workout_counts": {
+    "total_workouts": 42,
+    "workouts": [
+      {
+        "slug": "cycling",
+        "name": "Cycling",
+        "count": 40,
+        "icon_url": "https://example.test/i.png",
+        "workout_name": "Cycling"
+      },
+      {
+        "slug": "yoga",
+        "name": "Yoga",
+        "count": 2
+      }
+    ]
+  },
+  "first_party_or_partner_3p_workout_counts": {
+    "total_workouts": 42,
+    "workouts": []
+  },
+  "achievement_counts": {
+    "total_count": 7,
+    "achievements": [
+      {
+        "count": 7,
+        "template": {
+          "id": "99999999999999999999999999999901",
+          "slug": "synthetic_badge_1",
+          "name": "Synthetic Badge 1",
+          "description": "Made up.",
+          "image_url": "https://example.test/badge.png",
+          "list_order": 1,
+          "animated_image_url": null
+        }
+      }
+    ]
+  },
+  "user_has_imported_non_partner_3p_workout": false
+}

@@ -1,0 +1,36 @@
+{
+  "categories": [
+    {
+      "slug": "synthetic_category",
+      "name": "Synthetic Category",
+      "achievements": [
+        {
+          "count": 3,
+          "caption": "Earned three times",
+          "template": {
+            "id": "99999999999999999999999999999901",
+            "slug": "synthetic_badge_1",
+            "name": "Synthetic Badge 1",
+            "description": "Made up.",
+            "image_url": "https://example.test/badge.png",
+            "list_order": 1,
+            "animated_image_url": null
+          }
+        },
+        {
+          "count": 0,
+          "caption": "Not yet",
+          "template": {
+            "id": "99999999999999999999999999999902",
+            "slug": "synthetic_badge_2",
+            "name": "Synthetic Badge 2",
+            "description": "Made up.",
+            "image_url": "https://example.test/badge.png",
+            "list_order": 2,
+            "animated_image_url": null
+          }
+        }
+      ]
+    }
+  ]
+}

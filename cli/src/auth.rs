@@ -73,6 +73,7 @@ async fn login(args: LoginArgs, paths: &Paths, out: &Output) -> Result<(), CliEr
         .await?;
     store.save(&tokens).await?;
     store.clear_failed_login().await?;
+    #[cfg(target_os = "macos")]
     remember(&config, &password)?;
     config.save(paths)?;
 
@@ -88,8 +89,8 @@ async fn login(args: LoginArgs, paths: &Paths, out: &Output) -> Result<(), CliEr
 
 /// Keeps the password in the Keychain, or removes an old one, as `config`
 /// says.
+#[cfg(target_os = "macos")]
 fn remember(config: &Config, password: &SecretString) -> Result<(), CliError> {
-    #[cfg(target_os = "macos")]
     if config.store == StoreKind::Keychain {
         let keychain = session::password(config);
         if config.remember_password {
@@ -98,7 +99,6 @@ fn remember(config: &Config, password: &SecretString) -> Result<(), CliError> {
             keychain.delete()?;
         }
     }
-    let _ = (config, password);
     Ok(())
 }
 

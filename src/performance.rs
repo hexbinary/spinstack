@@ -174,13 +174,17 @@ impl_extra!(TargetMetricsData, target_metrics);
 impl_extra!(Target);
 
 impl Client {
-    /// A workout's performance graph, with a sample every `every_n`
-    /// seconds (1 for every second Peloton recorded).
+    /// One of the member's workouts' performance graph, with a sample
+    /// every `every_n` seconds (1 for every second Peloton recorded).
+    ///
+    /// The workout's owner is checked first (one extra request): only the
+    /// logged-in member's own workouts are read.
     ///
     /// # Errors
     ///
     /// - [`Error::InvalidRequest`]: `every_n` is 0.
-    /// - [`Error::NotFound`]: there is no such workout for this account.
+    /// - [`Error::NotFound`]: there is no such workout for this account,
+    ///   including one that belongs to another member.
     /// - Otherwise as [`Client::get_json`], and [`Error::Decode`] if a
     ///   metric or summary has no slug.
     pub async fn performance_graph(
@@ -193,6 +197,7 @@ impl Client {
                 reason: "every_n must be at least 1",
             });
         }
+        self.ensure_own_workout(workout).await?;
         let url = self.api_url(&format!("/api/workout/{workout}/performance_graph"))?;
         let every_n = every_n.to_string();
         decode::typed(&self.get(&url, &[("every_n", every_n.as_str())]).await?)

@@ -98,6 +98,15 @@ impl ScheduledClass {
             .find_map(|token| token.parse().ok())
     }
 
+    /// Whether the entry is still scheduled and starts at `start`, to the
+    /// second (the gateway keeps whole seconds).
+    fn is_scheduled_at(&self, start: Timestamp) -> bool {
+        self.is_scheduled != Some(false)
+            && self
+                .scheduled_start_time
+                .is_some_and(|at| at.as_second() == start.as_second())
+    }
+
     /// The id of the class this entry is for, when it can be read.
     #[must_use]
     pub fn ride_id(&self) -> Option<RideId> {
@@ -273,10 +282,10 @@ impl Client {
         let found = self.schedule(around.0, around.1).await?;
         found
             .into_iter()
-            .find(|item| item.id == added.id && item.is_scheduled != Some(false))
+            .find(|item| item.id == added.id && item.is_scheduled_at(start))
             .ok_or_else(|| Error::NotReflected {
                 expected: format!("{} scheduled at {start}", class.ride_id()),
-                found: "no such entry on the calendar".to_owned(),
+                found: "no such entry at that time on the calendar".to_owned(),
             })
     }
 
@@ -320,7 +329,10 @@ impl Client {
             .schedule(around.0, around.1)
             .await?
             .into_iter()
-            .find(|entry| entry.id == moved.id && entry.is_scheduled != Some(false))
+            // The time is the evidence, not the id: a move the gateway
+            // ignored can come back under the same id, and the old entry
+            // can sit inside the read-back window.
+            .find(|entry| entry.id == moved.id && entry.is_scheduled_at(start))
             .ok_or_else(|| Error::NotReflected {
                 expected: format!("the entry moved to {start}"),
                 found: "no such entry at the new time".to_owned(),

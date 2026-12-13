@@ -47,6 +47,11 @@ struct Gateway {
     errors: AtomicBool,
     /// On a move, add the moved entry but leave the old one too.
     keep_old_on_move: AtomicBool,
+    /// On a move, answer with the entry's own id and the new time, but
+    /// change nothing.
+    echo_move: AtomicBool,
+    /// On scheduling, answer as asked but put the entry 30 minutes later.
+    misplace: AtomicBool,
 }
 
 impl Gateway {
@@ -148,7 +153,7 @@ impl Respond for &'static Gateway {
                     }})
                 } else {
                     let mut calendar = self.calendar.lock().unwrap();
-                    let item = Item {
+                    let mut item = Item {
                         id: format!("synthetic-item-{}", calendar.len() + 1),
                         token: vars["input"]["id"].as_str().unwrap().to_owned(),
                         start: vars["input"]["scheduledStartTime"]
@@ -158,6 +163,12 @@ impl Respond for &'static Gateway {
                             .unwrap(),
                     };
                     let answer = Gateway::item_json(&item);
+                    if self.misplace.load(Ordering::SeqCst) {
+                        item.start = item
+                            .start
+                            .checked_add(SignedDuration::from_mins(30))
+                            .unwrap();
+                    }
                     if self.writes_apply() {
                         calendar.push(item);
                     }
@@ -187,6 +198,16 @@ impl Respond for &'static Gateway {
                 if self.refuse_scheduling.load(Ordering::SeqCst) {
                     json!({ "rescheduleClass": { "__typename": "CannotScheduleClassError" } })
                 } else if let Some(index) = calendar.iter().position(|item| item.id == id) {
+                    if self.echo_move.load(Ordering::SeqCst) {
+                        let echoed = Item {
+                            id: id.to_owned(),
+                            token: calendar[index].token.clone(),
+                            start,
+                        };
+                        return ResponseTemplate::new(200).set_body_json(
+                            json!({ "data": { "rescheduleClass": Gateway::item_json(&echoed) } }),
+                        );
+                    }
                     let moved = Item {
                         id: format!("{id}-moved"),
                         token: calendar[index].token.clone(),
@@ -642,4 +663,25 @@ async fn a_move_that_leaves_the_old_entry_is_not_reflected() {
         panic!("expected NotReflected, got {err:?}");
     };
     assert!(expected.contains("old entry"), "{expected}");
+}
+
+#[tokio::test]
+async fn an_ignored_move_answered_under_the_same_id_is_not_reflected() {
+    let (_server, gateway, client) = setup().await;
+    let item = client.schedule_class(&token(1), at(24)).await.unwrap();
+    gateway.echo_move.store(true, Ordering::SeqCst);
+
+    // Close enough that the old entry sits inside the read-back window.
+    let half_hour_later = at(24).checked_add(SignedDuration::from_mins(30)).unwrap();
+    let err = client.reschedule(&item, half_hour_later).await.unwrap_err();
+    assert!(matches!(err, Error::NotReflected { .. }), "{err:?}");
+}
+
+#[tokio::test]
+async fn an_entry_placed_at_another_time_is_not_reflected() {
+    let (_server, gateway, client) = setup().await;
+    gateway.misplace.store(true, Ordering::SeqCst);
+
+    let err = client.schedule_class(&token(1), at(24)).await.unwrap_err();
+    assert!(matches!(err, Error::NotReflected { .. }), "{err:?}");
 }

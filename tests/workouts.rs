@@ -20,6 +20,20 @@ async fn mount_me(server: &MockServer, body: Value) {
         .await;
 }
 
+const OTHER_MEMBER: &str = "ffffffffffffffffffffffffffffffff";
+
+/// `/api/workout/{id}` without joins, naming `owner`: what the client reads
+/// to check a workout is the member's own.
+async fn mount_owner(server: &MockServer, id: &str, owner: &str) {
+    Mock::given(method("GET"))
+        .and(path(format!("/api/workout/{id}")))
+        .respond_with(
+            ResponseTemplate::new(200).set_body_json(json!({ "id": id, "user_id": owner })),
+        )
+        .mount(server)
+        .await;
+}
+
 #[tokio::test]
 async fn a_page_of_workouts_decodes_with_classes_and_instructors() {
     let server = MockServer::start().await;
@@ -105,6 +119,7 @@ async fn a_workout_with_a_bad_id_names_where() {
 #[tokio::test]
 async fn one_workout_by_id() {
     let server = MockServer::start().await;
+    mount_me(&server, json!({ "id": USER_ID })).await;
     let workout = fixture("workouts_page.json")["data"][0].clone();
     Mock::given(method("GET"))
         .and(path("/api/workout/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa1"))
@@ -127,6 +142,38 @@ async fn one_workout_by_id() {
     let missing: WorkoutId = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa9".parse().unwrap();
     let err = client.workout(&missing).await.unwrap_err();
     assert!(matches!(err, Error::NotFound), "{err:?}");
+}
+
+#[tokio::test]
+async fn another_members_workout_is_not_found() {
+    let server = MockServer::start().await;
+    mount_me(&server, json!({ "id": USER_ID })).await;
+    let theirs = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa7";
+    let ownerless = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa8";
+    mount_owner(&server, theirs, OTHER_MEMBER).await;
+    Mock::given(method("GET"))
+        .and(path(format!("/api/workout/{ownerless}")))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({ "id": ownerless })))
+        .mount(&server)
+        .await;
+    let client = client(&server).await;
+
+    for id in [theirs, ownerless] {
+        let err = client.workout(&id.parse().unwrap()).await.unwrap_err();
+        assert!(matches!(err, Error::NotFound), "{id}: {err:?}");
+        let err = client
+            .performance_graph(&id.parse().unwrap(), 5)
+            .await
+            .unwrap_err();
+        assert!(matches!(err, Error::NotFound), "{id}: {err:?}");
+    }
+    // Their graph was never requested.
+    let requests = server.received_requests().await.unwrap();
+    assert!(
+        requests
+            .iter()
+            .all(|r| !r.url.path().ends_with("/performance_graph"))
+    );
 }
 
 #[tokio::test]
@@ -161,6 +208,8 @@ async fn debug_output_never_shows_unmodelled_values() {
 #[tokio::test]
 async fn a_performance_graph_decodes_samples_summaries_and_targets() {
     let server = MockServer::start().await;
+    mount_me(&server, json!({ "id": USER_ID })).await;
+    mount_owner(&server, "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa1", USER_ID).await;
     Mock::given(method("GET"))
         .and(path(
             "/api/workout/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa1/performance_graph",
@@ -228,6 +277,8 @@ async fn a_performance_graph_needs_a_sampling_interval() {
 #[tokio::test]
 async fn a_metric_without_a_slug_names_where() {
     let server = MockServer::start().await;
+    mount_me(&server, json!({ "id": USER_ID })).await;
+    mount_owner(&server, "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa1", USER_ID).await;
     let mut graph = fixture("performance_graph.json");
     graph["metrics"][2].as_object_mut().unwrap().remove("slug");
     Mock::given(path(

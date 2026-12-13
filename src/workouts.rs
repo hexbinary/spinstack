@@ -118,14 +118,43 @@ impl Client {
         decode::typed(&self.get(&url, &query).await?)
     }
 
-    /// One workout, with its class and instructor.
+    /// One of the member's workouts, with its class and instructor.
+    ///
+    /// Only the logged-in member's own workouts are returned: Peloton
+    /// serves other members' workouts by id too, and spinstack reads only
+    /// the member's own data.
     ///
     /// # Errors
     ///
-    /// [`Error::NotFound`] if there is no such workout for this account;
-    /// otherwise as [`Client::workouts`].
+    /// [`Error::NotFound`] if there is no such workout for this account,
+    /// including one that belongs to another member; otherwise as
+    /// [`Client::workouts`].
     pub async fn workout(&self, id: &WorkoutId) -> Result<Workout, Error> {
         let url = self.api_url(&format!("/api/workout/{id}"))?;
-        decode::typed(&self.get(&url, &[JOINS]).await?)
+        let workout: Workout = decode::typed(&self.get(&url, &[JOINS]).await?)?;
+        self.ensure_own(workout.user_id.as_ref()).await?;
+        Ok(workout)
+    }
+
+    /// Fails with [`Error::NotFound`] unless the workout `id` belongs to
+    /// the logged-in member. One request, without the class.
+    pub(crate) async fn ensure_own_workout(&self, id: &WorkoutId) -> Result<(), Error> {
+        #[derive(Deserialize)]
+        struct Owner {
+            user_id: Option<UserId>,
+        }
+        let url = self.api_url(&format!("/api/workout/{id}"))?;
+        let owner: Owner = decode::json(&self.get(&url, &[]).await?)?;
+        self.ensure_own(owner.user_id.as_ref()).await
+    }
+
+    /// [`Error::NotFound`] unless `owner` is the logged-in member. A
+    /// workout that names no owner is refused too.
+    async fn ensure_own(&self, owner: Option<&UserId>) -> Result<(), Error> {
+        if owner == Some(&self.user_id().await?) {
+            Ok(())
+        } else {
+            Err(Error::NotFound)
+        }
     }
 }

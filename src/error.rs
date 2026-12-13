@@ -54,6 +54,19 @@ pub enum Error {
         retry_after: Option<Duration>,
     },
 
+    /// A request spinstack refuses to send, e.g. a raw API path that would
+    /// leave the API host.
+    #[error("invalid request: {reason}")]
+    InvalidRequest {
+        /// What is wrong with it.
+        reason: &'static str,
+    },
+
+    /// The [`PasswordSource`](crate::client::PasswordSource) failed to
+    /// provide the password for an unattended login.
+    #[error("password source failed")]
+    PasswordUnavailable(#[source] Box<dyn std::error::Error + Send + Sync>),
+
     /// The requested object does not exist, or is not visible to this
     /// account.
     #[error("not found")]

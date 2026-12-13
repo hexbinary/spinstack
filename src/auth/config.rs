@@ -29,7 +29,7 @@ const CONNECTION: &str = "pelo-user-password";
 /// Parses one of the URL constants above. They are fixed strings, checked by
 /// the `defaults_parse` test, so this cannot fail at runtime.
 #[allow(clippy::expect_used)]
-fn constant_url(s: &str) -> Url {
+pub(crate) fn constant_url(s: &str) -> Url {
     Url::parse(s).expect("URL constant is valid")
 }
 

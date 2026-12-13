@@ -1,8 +1,42 @@
 //! Decoding Peloton's JSON (ADR-0001 §8).
 
+use std::sync::{Mutex, PoisonError};
+
 use serde::de::DeserializeOwned;
+use serde_json::{Map, Value};
 
 use crate::Error;
+
+/// A response type that keeps the fields it does not model.
+pub(crate) trait Extra {
+    /// The type's name, as logged.
+    const NAME: &'static str;
+    /// Fields spinstack does not model, by name.
+    fn extra(&self) -> &Map<String, Value>;
+}
+
+/// Decodes `bytes` as `T`, as [`json`] does, and logs the names of the
+/// fields `T` does not model, at `debug`, once per type per process. Only
+/// names are logged: values can be personal data.
+pub(crate) fn typed<T: DeserializeOwned + Extra>(bytes: &[u8]) -> Result<T, Error> {
+    let value: T = json(bytes)?;
+    log_unmodelled(T::NAME, value.extra());
+    Ok(value)
+}
+
+fn log_unmodelled(name: &'static str, extra: &Map<String, Value>) {
+    static LOGGED: Mutex<Vec<&'static str>> = Mutex::new(Vec::new());
+    if extra.is_empty() {
+        return;
+    }
+    let mut logged = LOGGED.lock().unwrap_or_else(PoisonError::into_inner);
+    if logged.contains(&name) {
+        return;
+    }
+    logged.push(name);
+    let fields: Vec<&str> = extra.keys().map(String::as_str).collect();
+    tracing::debug!(r#type = name, ?fields, "fields spinstack does not model");
+}
 
 /// Decodes `bytes` as `T`. On failure the error names where decoding failed
 /// (e.g. `workouts[3].ride.id`), never the value found there, which can be

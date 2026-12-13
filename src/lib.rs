@@ -42,13 +42,18 @@
 //! # }
 //! ```
 
+pub mod account;
 pub mod auth;
+pub mod client;
 mod decode;
 mod error;
+mod http;
 pub mod ids;
 pub mod store;
 mod token;
 
+pub use account::Me;
+pub use client::{Client, ClientBuilder, PasswordSource};
 pub use error::{Error, StoreError};
 pub use token::TokenSet;
 

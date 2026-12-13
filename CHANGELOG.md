@@ -24,5 +24,19 @@ follows [Semantic Versioning](https://semver.org/).
   `InvalidCallback` says what is wrong with a browser callback, `Http`
   never carries the request URL.
 - Re-exports `SecretString`, `ExposeSecret`, `Timestamp` and `Url`.
+- `Client`: the API client. Loads tokens from its store on first use,
+  refreshes them before expiry (one refresh at a time, under the store's
+  lock, re-reading the store in case another process already did), saves
+  them before use, renews once on a 401, and logs in again through an
+  optional `PasswordSource` when the refresh token is refused. Paces
+  requests (500 ms) and retries a 429 once. `Client::builder` takes the
+  `AuthConfig`, so the client id and User-Agent cannot be left out.
+- `Client::get_json` for any API path, confined to the API host;
+  `Client::me` and `Client::user_id` (cached) as the first typed reads.
+  Fields the types do not model are kept in `extra` and their names
+  logged at `debug`.
+- Errors `InvalidRequest` and `PasswordUnavailable`.
+- Examples: `login` (live login check) and `shape` (prints a response's
+  field names and types, never its values).
 - Password login keeps Auth0's cookies itself, sent only to Auth0's
   origin, instead of using reqwest's `cookies` feature: 12 fewer crates.

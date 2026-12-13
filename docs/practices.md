@@ -93,11 +93,12 @@ token. The bar is high.
 | `zeroize` | Wipes the serialized token buffers the token file is read from and written with. Already in the tree via `secrecy`. | default |
 | `base64` | The gateway's class tokens; PKCE values (base64url). | default |
 | `jiff` | Timestamps (token expiry; workout times later). Chosen over `chrono` as octocrab did: correct time zone handling, actively developed. | `std`, `serde` only (no time zone database yet) |
-| `tokio` | Async mutex (one refresh at a time) and the blocking pool for file I/O. reqwest needs tokio anyway. | `sync`, `rt` |
+| `tokio` | Async mutex (one refresh at a time), the blocking pool for file I/O, and timers for pacing and the 429 wait. reqwest needs tokio anyway. | `sync`, `rt`, `time` |
 | `reqwest` | HTTP (ADR-0001 §1). Default features off: no HTTP/2, no charset sniffing, no system proxy lookup. | `rustls` (TLS with the OS's trusted certificates), `json`, `form` (refresh, the login's hidden form). Not `cookies`: ADR-0001 listed it, but the login only needs Auth0's cookies carried back to Auth0, which `auth/cookies.rs` does in about 60 lines; the feature cost 12 crates (`cookie_store`, `publicsuffix`, `time` and their dependencies). |
 | `url` | Building and reading URLs: the authorize URL, redirects, the browser callback. Already in the tree via reqwest. | default |
 | `sha2` | SHA-256 for the PKCE challenge. From RustCrypto, the standard pure-Rust implementation. | default |
 | `getrandom` | Random PKCE verifier, `state` and `nonce` from the OS. Used instead of `rand`, which ADR-0001 listed: we only need random bytes, and `getrandom` is what `rand` itself uses underneath, without the rest. | default |
+| `tracing` | Logs the names of fields the response types do not model, and the client's renewals and retries, at `debug` (ADR-0001 §8). Already in the tree via reqwest, so it adds no crate; costs nothing unless the application installs a subscriber. | `std` only (no `attributes`, which would add a proc-macro crate) |
 | `serde_path_to_error` | Decode errors name the failing field's path, never its value (ADR-0001 §8). | default |
 
 What the tree costs (December 2026, 107 crates in a normal build):

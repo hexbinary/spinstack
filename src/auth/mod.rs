@@ -29,6 +29,7 @@ mod pkce;
 
 pub use browser::BrowserLogin;
 pub use config::AuthConfig;
+pub(crate) use config::constant_url;
 
 /// No login step should take this long; a stalled connection fails instead
 /// of hanging the caller.
@@ -65,7 +66,7 @@ impl Authenticator {
 /// The HTTP client settings every login request shares: our User-Agent, a
 /// timeout, and no automatic redirects (each login step reads the redirect
 /// itself, and the last one must not be followed).
-fn client_builder(config: &AuthConfig) -> reqwest::ClientBuilder {
+pub(crate) fn client_builder(config: &AuthConfig) -> reqwest::ClientBuilder {
     reqwest::Client::builder()
         .user_agent(config.user_agent.clone())
         .redirect(Policy::none())
@@ -76,13 +77,9 @@ fn client_builder(config: &AuthConfig) -> reqwest::ClientBuilder {
 fn unexpected_status(response: &reqwest::Response) -> Error {
     let status = response.status();
     if status == reqwest::StatusCode::TOO_MANY_REQUESTS {
-        let retry_after = response
-            .headers()
-            .get(reqwest::header::RETRY_AFTER)
-            .and_then(|v| v.to_str().ok())
-            .and_then(|v| v.parse::<u64>().ok())
-            .map(Duration::from_secs);
-        Error::RateLimited { retry_after }
+        Error::RateLimited {
+            retry_after: crate::http::retry_after(response.headers()),
+        }
     } else {
         Error::Upstream {
             status: status.as_u16(),

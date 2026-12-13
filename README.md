@@ -27,6 +27,22 @@ spinstack ships **no** Peloton client credentials. The caller supplies the
 OAuth client id that Peloton's web app uses (it is visible in the browser's
 network inspector on the Peloton login page). Tokens are yours to store.
 
+## Dependency footprint
+
+spinstack keeps its dependencies few (see
+[docs/practices.md](docs/practices.md)), but HTTPS through reqwest and
+rustls is most of the tree. An application that never handles non-ASCII
+domain names can drop about 20 more crates: run this in the application,
+not in a library:
+
+```sh
+cargo update -p idna_adapter --precise 1.0.0
+```
+
+This turns off Unicode domain-name support for the whole application (see
+[`idna_adapter`](https://docs.rs/crate/idna_adapter/latest)). Peloton's
+hosts are plain ASCII, so spinstack works either way.
+
 ## Development
 
 ```sh

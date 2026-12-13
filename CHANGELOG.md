@@ -24,3 +24,5 @@ follows [Semantic Versioning](https://semver.org/).
   `InvalidCallback` says what is wrong with a browser callback, `Http`
   never carries the request URL.
 - Re-exports `SecretString`, `ExposeSecret`, `Timestamp` and `Url`.
+- Password login keeps Auth0's cookies itself, sent only to Auth0's
+  origin, instead of using reqwest's `cookies` feature: 12 fewer crates.

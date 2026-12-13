@@ -14,14 +14,12 @@
 //! Each failure names its step in [`Error::LoginFlowChanged`], so when
 //! Peloton changes the flow the error says where.
 
-use std::sync::Arc;
-
-use reqwest::cookie::{CookieStore as _, Jar};
-use reqwest::header::{ACCEPT, LOCATION, ORIGIN, REFERER};
-use reqwest::{Response, StatusCode};
+use reqwest::header::{ACCEPT, COOKIE, LOCATION, ORIGIN, REFERER};
+use reqwest::{RequestBuilder, Response, StatusCode};
 use secrecy::{ExposeSecret as _, SecretString};
 use url::Url;
 
+use super::cookies::CookieJar;
 use super::html::parse_hidden_form;
 use super::pkce::{Pkce, random_token};
 use super::{Authenticator, client_builder, unexpected_status};
@@ -33,7 +31,7 @@ const MAX_REDIRECTS: usize = 12;
 impl Authenticator {
     /// Logs in with a username and password, with no person involved.
     ///
-    /// Each call uses its own cookie jar, so nothing from one login leaks
+    /// Each call keeps its own cookies, so nothing from one login leaks
     /// into another. A rejected password is reported, never retried.
     ///
     /// # Errors
@@ -48,10 +46,10 @@ impl Authenticator {
         username: &str,
         password: &SecretString,
     ) -> Result<TokenSet, Error> {
-        let jar = Arc::new(Jar::default());
-        let http = client_builder(&self.config)
-            .cookie_provider(Arc::clone(&jar))
-            .build()?;
+        let mut session = Session {
+            http: client_builder(&self.config).build()?,
+            jar: CookieJar::for_origin(&self.config.auth_base),
+        };
         let pkce = Pkce::generate()?;
         let nonce = random_token()?;
 
@@ -59,7 +57,7 @@ impl Authenticator {
         let authorize = self
             .config
             .authorize_url(&random_token()?, &nonce, &pkce.challenge);
-        let login_page = follow_redirects(&http, authorize).await?;
+        let login_page = session.follow_redirects(authorize).await?;
         if !login_page.status().is_success() {
             return Err(unexpected_status(&login_page));
         }
@@ -67,10 +65,13 @@ impl Authenticator {
         let state = query_param(&login_url, "state").ok_or(Error::LoginFlowChanged {
             step: "authorize: no state on the login page",
         })?;
-        let csrf =
-            cookie(&jar, &self.config.auth_base, "_csrf").ok_or(Error::LoginFlowChanged {
+        let csrf = session
+            .jar
+            .get("_csrf")
+            .ok_or(Error::LoginFlowChanged {
                 step: "authorize: no _csrf cookie",
-            })?;
+            })?
+            .to_owned();
 
         // 2. Credentials.
         let body = serde_json::json!({
@@ -90,7 +91,8 @@ impl Authenticator {
             "code_challenge": pkce.challenge,
             "code_challenge_method": "S256",
         });
-        let mut request = http
+        let mut request = session
+            .http
             .post(self.config.endpoint("/usernamepassword/login"))
             .header(ORIGIN, origin(&self.config.auth_base))
             .header(REFERER, login_url.as_str())
@@ -99,7 +101,7 @@ impl Authenticator {
         if let Some(auth0_client) = &self.config.auth0_client {
             request = request.header("Auth0-Client", auth0_client);
         }
-        let credentials = request.send().await?;
+        let credentials = session.send(request).await?;
         match credentials.status() {
             StatusCode::UNAUTHORIZED | StatusCode::FORBIDDEN => return Err(Error::LoginRejected),
             StatusCode::TOO_MANY_REQUESTS => return Err(unexpected_status(&credentials)),
@@ -120,12 +122,13 @@ impl Authenticator {
                 .map_err(|_| Error::LoginFlowChanged {
                     step: "credentials: form action is not a URL",
                 })?;
-            let submitted = http.post(action).form(&form.fields).send().await?;
+            let submit = session.http.post(action).form(&form.fields);
+            let submitted = session.send(submit).await?;
             location(&submitted).ok_or(Error::LoginFlowChanged {
                 step: "form submission: no redirect",
             })?
         };
-        let code = self.follow_to_code(&http, next).await?;
+        let code = self.follow_to_code(&mut session, next).await?;
 
         // 4. Exchange. A refused code here means the flow went wrong, not
         // that the caller passed a bad callback.
@@ -142,14 +145,15 @@ impl Authenticator {
     /// Follows redirects from `url` until one points at the redirect URI,
     /// and returns the code it carries. The redirect URI itself is never
     /// requested: it is Peloton's web app, and the code is all we need.
-    async fn follow_to_code(&self, http: &reqwest::Client, mut url: Url) -> Result<String, Error> {
+    async fn follow_to_code(&self, session: &mut Session, mut url: Url) -> Result<String, Error> {
         for _ in 0..MAX_REDIRECTS {
             if self.config.is_redirect(&url) {
                 return query_param(&url, "code").ok_or(Error::LoginFlowChanged {
                     step: "callback: no code",
                 });
             }
-            let response = http.get(url).send().await?;
+            let get = session.http.get(url);
+            let response = session.send(get).await?;
             url = location(&response).ok_or(Error::LoginFlowChanged {
                 step: "to the callback: redirects stopped early",
             })?;
@@ -160,18 +164,39 @@ impl Authenticator {
     }
 }
 
-/// Requests `url` and follows redirects until a response is not one.
-async fn follow_redirects(http: &reqwest::Client, mut url: Url) -> Result<Response, Error> {
-    for _ in 0..MAX_REDIRECTS {
-        let response = http.get(url).send().await?;
-        match location(&response) {
-            Some(next) => url = next,
-            None => return Ok(response),
+/// One login's HTTP client and cookies. Dropped when the login ends, so
+/// nothing carries over to the next.
+struct Session {
+    http: reqwest::Client,
+    jar: CookieJar,
+}
+
+impl Session {
+    /// Sends a request with the jar's cookies and keeps the ones it sets.
+    async fn send(&mut self, request: RequestBuilder) -> Result<Response, Error> {
+        let mut request = request.build()?;
+        if let Some(cookies) = self.jar.header_for(request.url()) {
+            request.headers_mut().insert(COOKIE, cookies);
         }
+        let response = self.http.execute(request).await?;
+        self.jar.absorb(&response);
+        Ok(response)
     }
-    Err(Error::LoginFlowChanged {
-        step: "authorize: too many redirects",
-    })
+
+    /// Requests `url` and follows redirects until a response is not one.
+    async fn follow_redirects(&mut self, mut url: Url) -> Result<Response, Error> {
+        for _ in 0..MAX_REDIRECTS {
+            let get = self.http.get(url);
+            let response = self.send(get).await?;
+            match location(&response) {
+                Some(next) => url = next,
+                None => return Ok(response),
+            }
+        }
+        Err(Error::LoginFlowChanged {
+            step: "authorize: too many redirects",
+        })
+    }
 }
 
 /// The response's `Location`, resolved against the URL it came from.
@@ -187,16 +212,6 @@ fn query_param(url: &Url, name: &str) -> Option<String> {
     url.query_pairs()
         .find(|(key, _)| key == name)
         .map(|(_, value)| value.into_owned())
-}
-
-/// A cookie's value from the jar, as it would be sent to `url`.
-fn cookie(jar: &Jar, url: &Url, name: &str) -> Option<String> {
-    let header = jar.cookies(url)?;
-    let header = header.to_str().ok()?;
-    header.split(';').find_map(|pair| {
-        let (key, value) = pair.trim().split_once('=')?;
-        (key == name).then(|| value.to_owned())
-    })
 }
 
 /// `scheme://host[:port]`, as browsers send in `Origin`.

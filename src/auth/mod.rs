@@ -21,6 +21,7 @@ use crate::Error;
 
 mod browser;
 mod config;
+mod cookies;
 mod exchange;
 mod html;
 mod password;

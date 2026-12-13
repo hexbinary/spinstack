@@ -65,6 +65,7 @@ async fn mount_authorize(server: &MockServer) {
 fn credentials_matcher() -> MockBuilder {
     Mock::given(method("POST"))
         .and(path("/usernamepassword/login"))
+        .and(header("cookie", "_csrf=csrf-123"))
         .and(body_partial_json(json!({
             "client_id": CLIENT_ID,
             "_csrf": "csrf-123",
@@ -134,13 +135,17 @@ async fn password_login_via_redirects() {
     mount_authorize(&server).await;
     credentials_matcher()
         .respond_with(
-            ResponseTemplate::new(302).insert_header("location", "/authorize/resume?state=r"),
+            ResponseTemplate::new(302)
+                .insert_header("location", "/authorize/resume?state=r")
+                .insert_header("set-cookie", "auth0=session-1; Path=/; Secure"),
         )
         .expect(1)
         .mount(&server)
         .await;
     Mock::given(method("GET"))
         .and(path("/authorize/resume"))
+        // Cookies from every earlier step come back to Auth0.
+        .and(header("cookie", "_csrf=csrf-123; auth0=session-1"))
         .respond_with(
             ResponseTemplate::new(302)
                 .insert_header("location", format!("{REDIRECT}?code=code-xyz&state=s")),
@@ -181,6 +186,7 @@ async fn password_login_via_the_hidden_form() {
         .await;
     Mock::given(method("POST"))
         .and(path("/login/callback"))
+        .and(header("cookie", "_csrf=csrf-123"))
         .and(body_string_contains("wa=wsignin1.0"))
         .and(body_string_contains("wresult=synthetic.result"))
         .respond_with(

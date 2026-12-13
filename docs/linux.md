@@ -1,9 +1,10 @@
 # Linux
 
-CI runs on Linux, but the CLI is used mostly on macOS. These targets build,
-test and try it on Linux from any machine with a container runtime:
-podman, or docker (OrbStack, Docker Desktop). The Makefile picks podman if
-it is installed; `make linux-check CONTAINER=docker` overrides that.
+CI runs every check on Linux, and clippy and the tests on macOS too.
+These targets build, test and try the CLI on Linux from any machine with
+a container runtime: podman, or docker (OrbStack, Docker Desktop). The
+Makefile picks podman if it is installed; `make linux-check
+CONTAINER=docker` overrides that.
 
 ```sh
 make linux-image   # once, and after a Rust release: the toolchain image

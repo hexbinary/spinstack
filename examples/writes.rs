@@ -17,6 +17,9 @@
 //! 2. Does `modifyStack` with a non-empty list replace the Stack, or only
 //!    clear it? (Other clients disagree.)
 //! 3. Do scheduling and unscheduling read back as spinstack expects?
+//! 4. Does removing one class from the Stack keep the rest in order?
+//! 5. Do bookmarking and removing a bookmark read back? (Uses a class you
+//!    have not bookmarked, and removes the bookmark again.)
 //!
 //! Prints counts, positions and yes/no answers. Class ids are printed only
 //! if a restore fails, so you can put your Stack back by hand.
@@ -84,8 +87,18 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
         .ok_or("no unstacked class on the first page")?;
 
     let stack_result = probe_stack(&client, &original, &probe).await;
+    let removal_result = match &stack_result {
+        Ok(()) => probe_removal(&client, &original, &probe).await,
+        Err(_) => Ok(()),
+    };
     let restored = restore(&client, &original).await;
     let schedule_result = probe_schedule(&client, &probe).await;
+    let unbookmarked = page
+        .rides
+        .iter()
+        .find(|ride| ride.is_favorite == Some(false))
+        .map(|ride| ride.id.clone());
+    let favorite_result = probe_favorite(&client, unbookmarked).await;
 
     if let Ok(true) = &restored {
         println!("stack restored: yes, identical to before");
@@ -100,7 +113,9 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
         }
     }
     stack_result?;
+    removal_result?;
     schedule_result?;
+    favorite_result?;
     Ok(())
 }
 
@@ -155,6 +170,48 @@ async fn probe_stack(
         read_back.classes.len(),
     );
     Ok(())
+}
+
+/// Question 4: from your Stack, add the probe, then remove it again.
+async fn probe_removal(
+    client: &Client,
+    original: &Stack,
+    probe: &ClassToken,
+) -> Result<(), Box<dyn std::error::Error>> {
+    let mut with_probe = original.classes.clone();
+    with_probe.push(probe.clone());
+    client.set_stack(&with_probe).await?;
+    let after = client.remove_from_stack(probe.ride_id()).await?;
+    println!(
+        "4. remove one class: read back yes; the rest identical and in order {}",
+        yes(after.ride_ids() == original.ride_ids()),
+    );
+    Ok(())
+}
+
+/// Question 5: bookmark a class you have not bookmarked, then undo it.
+async fn probe_favorite(
+    client: &Client,
+    ride: Option<RideId>,
+) -> Result<(), Box<dyn std::error::Error>> {
+    let Some(ride) = ride else {
+        println!("5. bookmarks: skipped, every class on the page is bookmarked");
+        return Ok(());
+    };
+    client.add_favorite(&ride).await?;
+    let removed = client.remove_favorite(&ride).await;
+    match removed {
+        Ok(()) => {
+            println!("5. bookmark: read back yes; removing it: read back yes");
+            Ok(())
+        }
+        Err(err) => {
+            println!(
+                "5. bookmark: added, but removing it failed ({err}). Class to unbookmark: {ride}"
+            );
+            Err(err.into())
+        }
+    }
 }
 
 /// Puts the Stack back and says whether it matches.

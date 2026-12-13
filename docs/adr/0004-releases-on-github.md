@@ -1,6 +1,6 @@
 # ADR-0004: Releases on GitHub: versioning, binaries and the library
 
-- **Status:** proposed
+- **Status:** accepted (2026-12-13)
 - **Date:** 2026-12-13
 
 ## Context

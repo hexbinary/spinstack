@@ -6,8 +6,10 @@ follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
-The first release, planned as 0.1.0. Not yet published. Every method and
-every command below was run against a real account in December 2026.
+## [0.1.0] - 2026-12-13
+
+The first release. Every method and every command below was run against a
+real account in December 2026.
 
 ### The command line (`spinstack-cli`, binary `spinstack`)
 

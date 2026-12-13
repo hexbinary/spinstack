@@ -151,7 +151,6 @@ impl Cache {
     }
 
     /// Drops a group, e.g. class results after a bookmark changes.
-    #[allow(dead_code)] // The bookmark writes use it; they come next.
     pub(crate) fn drop_group(&self, group: Group) {
         let _ = fs::remove_dir_all(self.root.join(group.dir()));
     }

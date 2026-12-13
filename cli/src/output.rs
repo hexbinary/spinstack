@@ -99,6 +99,23 @@ impl Output {
         Ok(())
     }
 
+    /// Prints a write's report. As a table, the first line says plainly
+    /// whether the account changed.
+    pub(crate) fn write_report(&self, report: &Value, performed: bool) {
+        let text = match self.format {
+            Format::Json | Format::Ndjson => format!("{report}\n"),
+            Format::Table => {
+                let banner = if performed {
+                    "WROTE TO YOUR PELOTON ACCOUNT"
+                } else {
+                    "DRY RUN: NOTHING WAS CHANGED"
+                };
+                format!("{banner}\n{}", table_item(&report["write"]))
+            }
+        };
+        Self::write(&text);
+    }
+
     fn write(text: &str) {
         let _ = std::io::stdout().lock().write_all(text.as_bytes());
     }

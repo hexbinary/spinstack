@@ -26,7 +26,9 @@ spinstack = { path = "..", features = ["encrypted-file", "keychain-macos"] }
 clap = { version = "4.6.10", default-features = false, features = ["std", "derive", "help", "usage", "error-context", "suggestions", "env"] }
 # Reads the password at `auth login` without echoing it.
 rpassword = "7.5.5"
-jiff = { version = "1.1.1", default-features = false, features = ["std", "serde"] }
+# Local times for `--at`: the system zone and the OS's zone database
+# (no crate added on macOS or Linux).
+jiff = { version = "1.1.1", default-features = false, features = ["std", "serde", "tz-system", "tzdb-zoneinfo"] }
 serde = { version = "1.0.230", features = ["derive"] }
 serde_json = "1.0.157"
 # Cache file names: a hash of the account and the request.

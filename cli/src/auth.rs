@@ -60,6 +60,7 @@ async fn login(args: LoginArgs, paths: &Paths, out: &Output) -> Result<(), CliEr
             .or_else(|| existing.as_ref().and_then(|c| c.auth0_client.clone())),
         store: store_kind,
         remember_password: store_kind == StoreKind::Keychain && !args.no_remember,
+        read_only: existing.as_ref().is_some_and(|c| c.read_only),
     };
 
     // The store first: a locked Keychain fails here, before any request

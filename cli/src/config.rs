@@ -49,6 +49,10 @@ pub(crate) struct Config {
     /// re-login.
     #[serde(default)]
     pub(crate) remember_password: bool,
+    /// Refuse every write (ADR-0003 §7), for an agent meant only to look.
+    /// Set by hand in the file.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub(crate) read_only: bool,
 }
 
 impl Config {

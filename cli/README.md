@@ -4,9 +4,9 @@ The `spinstack` command: the spinstack library from a shell, for AI agents
 first and people second. Its design is
 [ADR-0003](../docs/adr/0003-agent-friendly-cli.md).
 
-**In progress.** Built so far: login, every read, `--fields`, paging,
-`schema`, the local cache, the output formats and the exit codes. Writes
-follow.
+Every action of ADR-0003 is built: login, every read and write,
+`--fields`, paging, `schema`, the local cache, the output formats and the
+exit codes. Not yet published.
 
 ```sh
 cargo run -p spinstack-cli -- --help
@@ -20,6 +20,11 @@ spinstack auth status
 spinstack workouts list --limit 5 --fields id,start_time,ride.title
 spinstack classes search --discipline cycling --duration 30 --instructor "Name"
 spinstack schema    # every command, flag, default field and exit code
+
+# Writes: rehearse, then do; the output's `undo` reverses it.
+spinstack stack add <ride id> --dry-run
+spinstack stack add <ride id>
+spinstack schedule add <ride id> --at 2026-12-14T07:00 --tz America/Toronto
 ```
 
 - Output is compact JSON when piped, a table at a terminal; `--format`
@@ -31,6 +36,14 @@ spinstack schema    # every command, flag, default field and exit code
   and graphs, the library, instructors) or slowly; a cached result carries
   `cached_at`, and `--fresh` asks Peloton again. The Stack and the
   schedule are always read fresh. `spinstack cache status|clear`.
+- Writes are allowed, and marked everywhere: `[writes]` in command
+  lists, `WRITES TO YOUR PELOTON ACCOUNT` atop their help, `"writes": true`
+  in `schema`, and a `"write"` object in their output with what was there
+  before, what is there after, and the command that undoes it.
+  `--dry-run` rehearses; `stack set` and `stack clear` need `--yes`.
+- `--read-only`, or `"read_only": true` in `config.json`, refuses every
+  write (exit 7). Every write is logged to `audit.jsonl` in the state
+  directory.
 - Every failure prints one JSON object on stderr and exits with a fixed
   code; `spinstack --help` lists them.
 - Settings live in `~/Library/Application Support/spinstack` on macOS

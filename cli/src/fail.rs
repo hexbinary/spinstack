@@ -18,6 +18,7 @@ pub(crate) mod exit {
     pub(crate) const COOLING_DOWN: u8 = 4;
     pub(crate) const RATE_LIMITED: u8 = 5;
     pub(crate) const NOT_FOUND: u8 = 6;
+    pub(crate) const WRITE_NOT_ALLOWED: u8 = 7;
     pub(crate) const WRITE_FAILED: u8 = 8;
     pub(crate) const UPSTREAM: u8 = 9;
     pub(crate) const CHANGED: u8 = 10;
@@ -42,6 +43,11 @@ impl CliError {
             message: message.into(),
             extra: Map::new(),
         }
+    }
+
+    /// The `error` value, e.g. `not_found`.
+    pub(crate) fn kind(&self) -> &'static str {
+        self.kind
     }
 
     /// Adds a field to the JSON object.

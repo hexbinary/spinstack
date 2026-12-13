@@ -118,3 +118,52 @@ pub(crate) const BY_COMMAND: &[(&str, &[&str])] = &[
     ("schedule list", SCHEDULE),
     ("schedule get", SCHEDULE),
 ];
+
+/// Every write: what it changes and how to undo it, for `schema`.
+pub(crate) const WRITES: &[(&str, &str, &str)] = &[
+    (
+        "bookmarks add",
+        "bookmarks the class",
+        "spinstack bookmarks remove <class>",
+    ),
+    (
+        "bookmarks remove",
+        "removes the class's bookmark",
+        "spinstack bookmarks add <class>",
+    ),
+    (
+        "stack add",
+        "adds the class to the end of your Stack",
+        "the output's `undo`: a `stack set` back to the Stack before",
+    ),
+    (
+        "stack remove",
+        "removes the class's first occurrence from your Stack",
+        "the output's `undo`: a `stack set` back to the Stack before",
+    ),
+    (
+        "stack set",
+        "replaces your whole Stack (needs --yes)",
+        "the output's `undo`: a `stack set` back to the Stack before",
+    ),
+    (
+        "stack clear",
+        "empties your Stack (needs --yes)",
+        "the output's `undo`: a `stack set` back to the Stack before",
+    ),
+    (
+        "schedule add",
+        "puts the class on your calendar",
+        "the output's `undo`: `schedule remove <new entry id>`",
+    ),
+    (
+        "schedule move",
+        "moves a calendar entry; it gets a new id",
+        "the output's `undo`: a move back to the old time",
+    ),
+    (
+        "schedule remove",
+        "removes a calendar entry",
+        "the output's `undo`: adding the class back at its time",
+    ),
+];

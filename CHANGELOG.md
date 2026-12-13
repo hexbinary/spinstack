@@ -39,6 +39,19 @@ member, so library users pull in none of its dependencies.
   never cached. Results from the cache carry `cached_at`; `--fresh` skips
   it; `cache status` and `cache clear`; `auth logout` removes the
   account's cache.
+- Every write: `bookmarks add|remove`, `stack add|remove|set|clear`,
+  `schedule add|move|remove`. Allowed by default and unmistakable: each
+  write's `--help` opens with `WRITES TO YOUR PELOTON ACCOUNT`, command
+  lists mark it `[writes]`, `schema` gives it `"writes": true` with what
+  it changes and how to undo it, and its output is a `"write"` object
+  (`performed`, `before`, `after`, `verified`, `undo`) that no read
+  prints. `--dry-run` on every write; `stack set` and `stack clear` need
+  `--yes`; `stack set --from` restores a saved `stack show`. `--at` takes
+  a local time with `--tz`, or an offset, and must be in the future.
+- `--read-only` (or `"read_only": true` in the settings) refuses every
+  write with exit 7, before any request. Every write, refused or not, is
+  recorded in an owner-only audit log (`audit.jsonl` in the state
+  directory): time, action, ids, outcome.
 - Every failure is one JSON object on stderr with a fixed exit code and,
   where there is one, the next step.
 

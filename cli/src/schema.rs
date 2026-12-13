@@ -44,6 +44,7 @@ pub(crate) fn document() -> Value {
             { "code": 10, "error": "decode | login_flow_changed", "action": "report it: Peloton changed something" },
         ],
         "errors": "one JSON object on stderr: {\"error\", \"message\", ...details}",
+        "writes": "commands with \"writes\": true change your Peloton account. Their output is {\"write\": {\"performed\", \"action\", \"changed\", \"before\", \"after\", \"verified\", \"undo\"}}; no read prints a \"write\" key. --dry-run shows the change without making it (performed: false). --read-only refuses every write (exit 7). Every write is recorded in a local audit log.",
         "commands": commands,
     })
 }
@@ -63,7 +64,16 @@ fn walk(command: &clap::Command, parent: &str, out: &mut Vec<Value>) {
     let mut entry = Map::new();
     entry.insert("command".to_owned(), json!(format!("spinstack {path}")));
     entry.insert("about".to_owned(), json!(text(command.get_about())));
-    entry.insert("writes".to_owned(), json!(false));
+    match catalog::WRITES.iter().find(|(name, _, _)| *name == path) {
+        Some((_, changes, undo)) => {
+            entry.insert("writes".to_owned(), json!(true));
+            entry.insert("changes".to_owned(), json!(changes));
+            entry.insert("undo".to_owned(), json!(undo));
+        }
+        None => {
+            entry.insert("writes".to_owned(), json!(false));
+        }
+    }
     let (positionals, flags): (Vec<_>, Vec<_>) = command
         .get_arguments()
         .filter(|a| !a.is_global_set() && !matches!(a.get_id().as_str(), "help" | "version"))

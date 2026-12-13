@@ -434,13 +434,28 @@ async fn schema_describes_every_command_and_matches_the_committed_copy() {
             command["about"].as_str().is_some_and(|a| !a.is_empty()),
             "{command}"
         );
-        assert_eq!(command["writes"], false);
         let name = command["command"].as_str().unwrap();
+        let writes = command["writes"] == true;
+        let about = command["about"].as_str().unwrap();
+        // A write is unmistakable: flagged, described, undoable.
+        assert_eq!(writes, about.contains("[writes]"), "{name}: {about}");
+        if writes {
+            assert!(command["changes"].is_string(), "{name}");
+            assert!(command["undo"].is_string(), "{name}");
+            assert!(
+                command["flags"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .any(|f| f["flag"] == "--dry-run"),
+                "{name} has no --dry-run"
+            );
+        }
         // Fixed-shape reports print no data fields to choose from.
         let report = ["spinstack auth", "spinstack cache", "spinstack schema"]
             .iter()
             .any(|prefix| name.starts_with(prefix));
-        if !report {
+        if !report && !writes {
             assert!(
                 command["default_fields"].is_array(),
                 "{name} has no default fields"
@@ -454,6 +469,11 @@ async fn schema_describes_every_command_and_matches_the_committed_copy() {
         }
     }
     assert_eq!(document["exit_codes"].as_array().unwrap().len(), 11);
+    let writes = commands.iter().filter(|c| c["writes"] == true).count();
+    assert_eq!(
+        writes, 9,
+        "bookmarks add/remove, stack add/remove/set/clear, schedule add/move/remove"
+    );
 
     // A changed command, flag or default shows up in review.
     let committed = format!("{}/tests/schema.json", env!("CARGO_MANIFEST_DIR"));

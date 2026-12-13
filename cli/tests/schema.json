@@ -501,6 +501,59 @@
       "writes": false
     },
     {
+      "about": "[writes] Bookmark a class",
+      "arguments": [
+        {
+          "help": "The class: a ride id, or a class token",
+          "name": "class",
+          "required": true,
+          "takes_value": true
+        }
+      ],
+      "changes": "bookmarks the class",
+      "command": "spinstack bookmarks add",
+      "examples": [
+        "spinstack bookmarks add <ride id> --dry-run",
+        "spinstack bookmarks add <ride id>"
+      ],
+      "flags": [
+        {
+          "default": "false",
+          "flag": "--dry-run",
+          "help": "Show what would change, from a fresh read, without changing anything",
+          "takes_value": false
+        }
+      ],
+      "undo": "spinstack bookmarks remove <class>",
+      "writes": true
+    },
+    {
+      "about": "[writes] Remove a class's bookmark",
+      "arguments": [
+        {
+          "help": "The class: a ride id, or a class token",
+          "name": "class",
+          "required": true,
+          "takes_value": true
+        }
+      ],
+      "changes": "removes the class's bookmark",
+      "command": "spinstack bookmarks remove",
+      "examples": [
+        "spinstack bookmarks remove <ride id>"
+      ],
+      "flags": [
+        {
+          "default": "false",
+          "flag": "--dry-run",
+          "help": "Show what would change, from a fresh read, without changing anything",
+          "takes_value": false
+        }
+      ],
+      "undo": "spinstack bookmarks add <class>",
+      "writes": true
+    },
+    {
       "about": "The classes in your Stack, in play order",
       "arguments": [],
       "command": "spinstack stack show",
@@ -510,7 +563,8 @@
       ],
       "examples": [
         "spinstack stack show",
-        "spinstack stack show --details   # titles and instructors: one request per class"
+        "spinstack stack show --details   # titles and instructors: one request per class",
+        "spinstack stack show --format json > before.json   # to restore later with `stack set --from`"
       ],
       "flags": [
         {
@@ -521,6 +575,123 @@
         }
       ],
       "writes": false
+    },
+    {
+      "about": "[writes] Add a class to the end of your Stack",
+      "arguments": [
+        {
+          "help": "The class: a ride id, or a class token",
+          "name": "class",
+          "required": true,
+          "takes_value": true
+        }
+      ],
+      "changes": "adds the class to the end of your Stack",
+      "command": "spinstack stack add",
+      "examples": [
+        "spinstack stack add <ride id> --dry-run",
+        "spinstack stack add <ride id>"
+      ],
+      "flags": [
+        {
+          "default": "false",
+          "flag": "--dry-run",
+          "help": "Show what would change, from a fresh read, without changing anything",
+          "takes_value": false
+        }
+      ],
+      "undo": "the output's `undo`: a `stack set` back to the Stack before",
+      "writes": true
+    },
+    {
+      "about": "[writes] Remove a class from your Stack (its first occurrence)",
+      "arguments": [
+        {
+          "help": "The class: a ride id, or a class token",
+          "name": "class",
+          "required": true,
+          "takes_value": true
+        }
+      ],
+      "changes": "removes the class's first occurrence from your Stack",
+      "command": "spinstack stack remove",
+      "examples": [
+        "spinstack stack remove <ride id>"
+      ],
+      "flags": [
+        {
+          "default": "false",
+          "flag": "--dry-run",
+          "help": "Show what would change, from a fresh read, without changing anything",
+          "takes_value": false
+        }
+      ],
+      "undo": "the output's `undo`: a `stack set` back to the Stack before",
+      "writes": true
+    },
+    {
+      "about": "[writes] Replace your whole Stack with these classes, in this order",
+      "arguments": [
+        {
+          "help": "The classes, first to play first: ride ids or class tokens",
+          "name": "classes",
+          "takes_value": true
+        }
+      ],
+      "changes": "replaces your whole Stack (needs --yes)",
+      "command": "spinstack stack set",
+      "examples": [
+        "spinstack stack set <ride id> <ride id> --dry-run",
+        "spinstack stack set <ride id> <ride id> --yes",
+        "spinstack stack set --from before.json --yes"
+      ],
+      "flags": [
+        {
+          "flag": "--from",
+          "help": "Read the classes from this JSON file (`-` for stdin) instead",
+          "takes_value": true
+        },
+        {
+          "default": "false",
+          "flag": "--yes",
+          "help": "Confirm replacing the whole Stack",
+          "takes_value": false
+        },
+        {
+          "default": "false",
+          "flag": "--dry-run",
+          "help": "Show what would change, from a fresh read, without changing anything",
+          "takes_value": false
+        }
+      ],
+      "undo": "the output's `undo`: a `stack set` back to the Stack before",
+      "writes": true
+    },
+    {
+      "about": "[writes] Empty your Stack",
+      "arguments": [],
+      "changes": "empties your Stack (needs --yes)",
+      "command": "spinstack stack clear",
+      "examples": [
+        "spinstack stack clear --dry-run",
+        "spinstack stack clear --yes"
+      ],
+      "flags": [
+        {
+          "default": "false",
+          "flag": "--yes",
+          "help": "Confirm emptying the Stack",
+          "takes_value": false
+        },
+        {
+          "default": "false",
+          "flag": "--dry-run",
+          "help": "Show what would change, from a fresh read, without changing anything",
+          "takes_value": false
+        }
+      ],
+      "undo": "the output's `undo`: a `stack set` back to the Stack before",
+      "writes": true
     },
     {
       "about": "Classes on your calendar, from now for 7 days unless given",
@@ -599,6 +770,109 @@
       ],
       "flags": [],
       "writes": false
+    },
+    {
+      "about": "[writes] Put a class on your calendar",
+      "arguments": [
+        {
+          "help": "The class: a ride id, or a class token",
+          "name": "class",
+          "required": true,
+          "takes_value": true
+        }
+      ],
+      "changes": "puts the class on your calendar",
+      "command": "spinstack schedule add",
+      "examples": [
+        "spinstack schedule add <ride id> --at 2026-12-14T07:00 --dry-run",
+        "spinstack schedule add <ride id> --at 2026-12-14T07:00 --tz America/Toronto"
+      ],
+      "flags": [
+        {
+          "flag": "--at",
+          "help": "The start time: `2026-12-14T07:00` (local, see --tz) or `2026-12-14T07:00:00-05:00`. Must be in the future",
+          "required": true,
+          "takes_value": true
+        },
+        {
+          "flag": "--tz",
+          "help": "The time zone of a local --at, e.g. America/Toronto. Default: this machine's",
+          "takes_value": true
+        },
+        {
+          "default": "false",
+          "flag": "--dry-run",
+          "help": "Show what would change, from a fresh read, without changing anything",
+          "takes_value": false
+        }
+      ],
+      "undo": "the output's `undo`: `schedule remove <new entry id>`",
+      "writes": true
+    },
+    {
+      "about": "[writes] Move a calendar entry to another time; it gets a new id",
+      "arguments": [
+        {
+          "help": "The entry's id, as `schedule list` prints it",
+          "name": "id",
+          "required": true,
+          "takes_value": true
+        }
+      ],
+      "changes": "moves a calendar entry; it gets a new id",
+      "command": "spinstack schedule move",
+      "examples": [
+        "spinstack schedule move <entry id> --at 2026-12-15T07:00 --dry-run",
+        "spinstack schedule move <entry id> --at 2026-12-15T07:00"
+      ],
+      "flags": [
+        {
+          "flag": "--at",
+          "help": "The start time: `2026-12-14T07:00` (local, see --tz) or `2026-12-14T07:00:00-05:00`. Must be in the future",
+          "required": true,
+          "takes_value": true
+        },
+        {
+          "flag": "--tz",
+          "help": "The time zone of a local --at, e.g. America/Toronto. Default: this machine's",
+          "takes_value": true
+        },
+        {
+          "default": "false",
+          "flag": "--dry-run",
+          "help": "Show what would change, from a fresh read, without changing anything",
+          "takes_value": false
+        }
+      ],
+      "undo": "the output's `undo`: a move back to the old time",
+      "writes": true
+    },
+    {
+      "about": "[writes] Take an entry off your calendar",
+      "arguments": [
+        {
+          "help": "The entry's id, as `schedule list` prints it",
+          "name": "id",
+          "required": true,
+          "takes_value": true
+        }
+      ],
+      "changes": "removes a calendar entry",
+      "command": "spinstack schedule remove",
+      "examples": [
+        "spinstack schedule remove <entry id> --dry-run",
+        "spinstack schedule remove <entry id>"
+      ],
+      "flags": [
+        {
+          "default": "false",
+          "flag": "--dry-run",
+          "help": "Show what would change, from a fresh read, without changing anything",
+          "takes_value": false
+        }
+      ],
+      "undo": "the output's `undo`: adding the class back at its time",
+      "writes": true
     },
     {
       "about": "Where the cache is, how big, and what it holds",
@@ -710,6 +984,12 @@
       "flag": "--fresh",
       "help": "Skip the local cache for this command (and store the fresh result). Results from the cache carry `cached_at`",
       "takes_value": false
+    },
+    {
+      "default": "false",
+      "flag": "--read-only",
+      "help": "Refuse every write (exit 7), for an agent meant only to look. Also set by `\"read_only\": true` in the settings file",
+      "takes_value": false
     }
   ],
   "name": "spinstack",
@@ -720,5 +1000,6 @@
     "times": "ISO 8601, UTC"
   },
   "output_version": 1,
-  "version": "0.1.0"
+  "version": "0.1.0",
+  "writes": "commands with \"writes\": true change your Peloton account. Their output is {\"write\": {\"performed\", \"action\", \"changed\", \"before\", \"after\", \"verified\", \"undo\"}}; no read prints a \"write\" key. --dry-run shows the change without making it (performed: false). --read-only refuses every write (exit 7). Every write is recorded in a local audit log."
 }

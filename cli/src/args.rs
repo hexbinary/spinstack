@@ -58,6 +58,34 @@ pub(crate) struct Global {
     /// Results from the cache carry `cached_at`.
     #[arg(long, global = true)]
     pub(crate) fresh: bool,
+
+    /// Refuse every write (exit 7), for an agent meant only to look. Also
+    /// set by `"read_only": true` in the settings file.
+    #[arg(long, global = true)]
+    pub(crate) read_only: bool,
+}
+
+/// Every write takes this.
+#[derive(Debug, Clone, Args)]
+pub(crate) struct WriteFlags {
+    /// Show what would change, from a fresh read, without changing
+    /// anything.
+    #[arg(long)]
+    pub(crate) dry_run: bool,
+}
+
+/// When a write takes effect: an ISO 8601 time, local (`--tz`) or with
+/// an offset.
+#[derive(Debug, Clone, Args)]
+pub(crate) struct When {
+    /// The start time: `2026-12-14T07:00` (local, see --tz) or
+    /// `2026-12-14T07:00:00-05:00`. Must be in the future.
+    #[arg(long, value_name = "TIME")]
+    pub(crate) at: String,
+    /// The time zone of a local --at, e.g. America/Toronto. Default: this
+    /// machine's.
+    #[arg(long, value_name = "ZONE")]
+    pub(crate) tz: Option<String>,
 }
 
 /// Paging for list commands.
@@ -152,13 +180,21 @@ pub(crate) enum Command {
         spinstack library --fields class_types.id,class_types.name,class_types.fitness_discipline")]
     Library,
 
-    /// Your Stack: the classes queued to play next.
+    /// Bookmark classes, or remove bookmarks. [writes]
+    Bookmarks {
+        #[command(subcommand)]
+        command: BookmarksCommand,
+    },
+
+    /// Your Stack: the classes queued to play next. Show it, or change it
+    /// [writes].
     Stack {
         #[command(subcommand)]
         command: StackCommand,
     },
 
-    /// Your calendar of scheduled classes.
+    /// Your calendar of scheduled classes. List it, or change it
+    /// [writes].
     Schedule {
         #[command(subcommand)]
         command: ScheduleCommand,
@@ -318,15 +354,131 @@ pub(crate) enum InstructorsCommand {
 }
 
 #[derive(Debug, Subcommand)]
+pub(crate) enum BookmarksCommand {
+    /// [writes] Bookmark a class.
+    #[command(
+        long_about = "WRITES TO YOUR PELOTON ACCOUNT: bookmarks the class.\n\n\
+            Checked by reading the class back. --dry-run shows the change without \
+            making it. Undo: `spinstack bookmarks remove <class>`.",
+        after_help = "Examples:\n  \
+            spinstack bookmarks add <ride id> --dry-run\n  \
+            spinstack bookmarks add <ride id>"
+    )]
+    Add {
+        /// The class: a ride id, or a class token.
+        #[arg(value_parser = parse_class)]
+        class: RideId,
+        #[command(flatten)]
+        flags: WriteFlags,
+    },
+
+    /// [writes] Remove a class's bookmark.
+    #[command(
+        long_about = "WRITES TO YOUR PELOTON ACCOUNT: removes the class's bookmark.\n\n\
+            Checked by reading the class back. --dry-run shows the change without \
+            making it. Undo: `spinstack bookmarks add <class>`.",
+        after_help = "Example:\n  spinstack bookmarks remove <ride id>"
+    )]
+    Remove {
+        /// The class: a ride id, or a class token.
+        #[arg(value_parser = parse_class)]
+        class: RideId,
+        #[command(flatten)]
+        flags: WriteFlags,
+    },
+}
+
+#[derive(Debug, Subcommand)]
 pub(crate) enum StackCommand {
     /// The classes in your Stack, in play order.
     #[command(after_help = "Examples:\n  \
         spinstack stack show\n  \
-        spinstack stack show --details   # titles and instructors: one request per class")]
+        spinstack stack show --details   # titles and instructors: one request per class\n  \
+        spinstack stack show --format json > before.json   # to restore later with `stack set --from`")]
     Show {
         /// Each class's title, length and instructor (one request per class).
         #[arg(long)]
         details: bool,
+    },
+
+    /// [writes] Add a class to the end of your Stack.
+    #[command(
+        long_about = "WRITES TO YOUR PELOTON ACCOUNT: adds the class to the end of \
+            your Stack; the classes already there stay, in order.\n\n\
+            Checked by reading the Stack back. --dry-run shows the Stack it would \
+            leave. Undo: the output's `undo`, a `stack set` back to the Stack before.",
+        after_help = "Examples:\n  \
+            spinstack stack add <ride id> --dry-run\n  \
+            spinstack stack add <ride id>"
+    )]
+    Add {
+        /// The class: a ride id, or a class token.
+        #[arg(value_parser = parse_class)]
+        class: RideId,
+        #[command(flatten)]
+        flags: WriteFlags,
+    },
+
+    /// [writes] Remove a class from your Stack (its first occurrence).
+    #[command(
+        long_about = "WRITES TO YOUR PELOTON ACCOUNT: removes the class from your \
+            Stack (its first occurrence); the others stay, in order. A class not in \
+            the Stack is not_found (exit 6).\n\n\
+            Checked by reading the Stack back. --dry-run shows the Stack it would \
+            leave. Undo: the output's `undo`, a `stack set` back to the Stack before.",
+        after_help = "Example:\n  spinstack stack remove <ride id>"
+    )]
+    Remove {
+        /// The class: a ride id, or a class token.
+        #[arg(value_parser = parse_class)]
+        class: RideId,
+        #[command(flatten)]
+        flags: WriteFlags,
+    },
+
+    /// [writes] Replace your whole Stack with these classes, in this order.
+    #[command(
+        long_about = "WRITES TO YOUR PELOTON ACCOUNT: REPLACES YOUR WHOLE STACK with \
+            the classes given, in that order. Needs --yes (or --dry-run).\n\n\
+            Classes come as arguments, or --from a file: the JSON of `stack show` \
+            (or a write's output `before`), or a JSON list of ride ids; `-` reads \
+            stdin. Checked by reading the Stack back, order included. Undo: the \
+            output's `undo`, a `stack set` back to the Stack before.",
+        after_help = "Examples:\n  \
+            spinstack stack set <ride id> <ride id> --dry-run\n  \
+            spinstack stack set <ride id> <ride id> --yes\n  \
+            spinstack stack set --from before.json --yes"
+    )]
+    Set {
+        /// The classes, first to play first: ride ids or class tokens.
+        #[arg(value_parser = parse_class, required_unless_present = "from")]
+        classes: Vec<RideId>,
+        /// Read the classes from this JSON file (`-` for stdin) instead.
+        #[arg(long, value_name = "FILE", conflicts_with = "classes")]
+        from: Option<String>,
+        /// Confirm replacing the whole Stack.
+        #[arg(long)]
+        yes: bool,
+        #[command(flatten)]
+        flags: WriteFlags,
+    },
+
+    /// [writes] Empty your Stack.
+    #[command(
+        long_about = "WRITES TO YOUR PELOTON ACCOUNT: EMPTIES YOUR STACK. Needs --yes \
+            (or --dry-run).\n\n\
+            Checked by reading the Stack back. Undo: the output's `undo`, a \
+            `stack set` back to the Stack before.",
+        after_help = "Examples:\n  \
+            spinstack stack clear --dry-run\n  \
+            spinstack stack clear --yes"
+    )]
+    Clear {
+        /// Confirm emptying the Stack.
+        #[arg(long)]
+        yes: bool,
+        #[command(flatten)]
+        flags: WriteFlags,
     },
 }
 
@@ -359,10 +511,69 @@ pub(crate) enum ScheduleCommand {
         /// The entry's id, as `schedule list` prints it.
         id: String,
     },
+
+    /// [writes] Put a class on your calendar.
+    #[command(
+        long_about = "WRITES TO YOUR PELOTON ACCOUNT: puts the class on your \
+            calendar at --at.\n\n\
+            Checked by reading the calendar back at that time, to the second. \
+            --dry-run shows the entry without making it. Undo: \
+            `spinstack schedule remove <new entry id>` (the output's `undo`).",
+        after_help = "Examples:\n  \
+            spinstack schedule add <ride id> --at 2026-12-14T07:00 --dry-run\n  \
+            spinstack schedule add <ride id> --at 2026-12-14T07:00 --tz America/Toronto"
+    )]
+    Add {
+        /// The class: a ride id, or a class token.
+        #[arg(value_parser = parse_class)]
+        class: RideId,
+        #[command(flatten)]
+        when: When,
+        #[command(flatten)]
+        flags: WriteFlags,
+    },
+
+    /// [writes] Move a calendar entry to another time; it gets a new id.
+    #[command(
+        long_about = "WRITES TO YOUR PELOTON ACCOUNT: moves the calendar entry to \
+            --at. Peloton gives the moved entry a NEW ID; the old one stops \
+            existing.\n\n\
+            Checked by reading the calendar back: the new entry at that time, the \
+            old one gone. --dry-run shows the move without making it. Undo: the \
+            output's `undo`, a move back to the old time.",
+        after_help = "Examples:\n  \
+            spinstack schedule move <entry id> --at 2026-12-15T07:00 --dry-run\n  \
+            spinstack schedule move <entry id> --at 2026-12-15T07:00"
+    )]
+    Move {
+        /// The entry's id, as `schedule list` prints it.
+        id: String,
+        #[command(flatten)]
+        when: When,
+        #[command(flatten)]
+        flags: WriteFlags,
+    },
+
+    /// [writes] Take an entry off your calendar.
+    #[command(
+        long_about = "WRITES TO YOUR PELOTON ACCOUNT: removes the calendar entry.\n\n\
+            Checked by reading the calendar back. --dry-run shows the entry it \
+            would remove. Undo: the output's `undo`, adding the class back at its \
+            time (as a new entry).",
+        after_help = "Examples:\n  \
+            spinstack schedule remove <entry id> --dry-run\n  \
+            spinstack schedule remove <entry id>"
+    )]
+    Remove {
+        /// The entry's id, as `schedule list` prints it.
+        id: String,
+        #[command(flatten)]
+        flags: WriteFlags,
+    },
 }
 
 /// A class named by ride id or class token.
-fn parse_class(text: &str) -> Result<RideId, String> {
+pub(crate) fn parse_class(text: &str) -> Result<RideId, String> {
     if let Ok(ride) = text.parse::<RideId>() {
         return Ok(ride);
     }

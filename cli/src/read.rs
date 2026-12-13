@@ -12,8 +12,7 @@ use spinstack::schedule::ScheduledItemId;
 use spinstack::{ClassQuery, Client, ScheduledClass, Timestamp};
 
 use crate::args::{
-    ClassesCommand, InstructorsCommand, Paging, ScheduleCommand, SearchArgs, Sort, StackCommand,
-    WorkoutsCommand,
+    ClassesCommand, InstructorsCommand, Paging, ScheduleCommand, SearchArgs, Sort, WorkoutsCommand,
 };
 use crate::cache::{Cache, Fetched, Group};
 use crate::catalog;
@@ -369,8 +368,7 @@ impl Ctx<'_> {
     }
 
     /// The Stack, always fresh; class details from the cache.
-    pub(crate) async fn stack(&self, command: StackCommand) -> Result<(), CliError> {
-        let StackCommand::Show { details } = command;
+    pub(crate) async fn stack(&self, details: bool) -> Result<(), CliError> {
         let stack = self.client.stack().await?;
         let mut all = Vec::with_capacity(stack.classes.len());
         for (i, token) in stack.classes.iter().enumerate() {
@@ -440,6 +438,7 @@ impl Ctx<'_> {
                     None => Err(spinstack::Error::NotFound.into()),
                 }
             }
+            _ => Err(CliError::internal("a write reached the read handler")),
         }
     }
 }

@@ -17,6 +17,7 @@ mod read;
 mod schema;
 mod session;
 mod view;
+mod write;
 
 use std::process::ExitCode;
 
@@ -41,13 +42,17 @@ fn main() -> ExitCode {
         Ok(runtime) => runtime,
         Err(err) => return CliError::internal(format!("starting the runtime: {err}")).report(),
     };
-    match runtime.block_on(run(cli.command, cli.global.fresh, &out)) {
+    match runtime.block_on(run(cli.command, &cli.global, &out)) {
         Ok(()) => ExitCode::SUCCESS,
         Err(err) => err.report(),
     }
 }
 
-async fn run(command: args::Command, fresh: bool, out: &output::Output) -> Result<(), CliError> {
+async fn run(
+    command: args::Command,
+    global: &args::Global,
+    out: &output::Output,
+) -> Result<(), CliError> {
     use args::Command;
     if let Command::Schema = command {
         out.object(&schema::document());
@@ -72,13 +77,28 @@ async fn run(command: args::Command, fresh: bool, out: &output::Output) -> Resul
     let config = config::Config::load(&paths)?
         .ok_or_else(|| CliError::login_required("not logged in on this machine"))?;
     let client = session::client(&config, &paths)?;
-    let cache = cache::Cache::new(&paths, &config.username, fresh);
+    let cache = cache::Cache::new(&paths, &config.username, global.fresh);
     let ctx = read::Ctx {
         client: &client,
         cache: &cache,
         out,
     };
+    let writer = write::Writer {
+        ctx: &ctx,
+        paths: &paths,
+        read_only: global.read_only || config.read_only,
+    };
     match command {
+        Command::Bookmarks { command } => writer.bookmarks(command).await,
+        Command::Stack {
+            command: args::StackCommand::Show { details },
+        } => ctx.stack(details).await,
+        Command::Stack { command } => writer.stack(command).await,
+        Command::Schedule {
+            command:
+                command @ (args::ScheduleCommand::List { .. } | args::ScheduleCommand::Get { .. }),
+        } => ctx.schedule(command).await,
+        Command::Schedule { command } => writer.schedule(command).await,
         Command::Me => ctx.me().await,
         Command::Overview => ctx.overview().await,
         Command::Achievements(paging) => ctx.achievements(&paging).await,
@@ -86,8 +106,6 @@ async fn run(command: args::Command, fresh: bool, out: &output::Output) -> Resul
         Command::Classes { command } => ctx.classes(command).await,
         Command::Instructors { command } => ctx.instructors(command).await,
         Command::Library => ctx.library().await,
-        Command::Stack { command } => ctx.stack(command).await,
-        Command::Schedule { command } => ctx.schedule(command).await,
         Command::Auth { .. } | Command::Cache { .. } | Command::Schema => Ok(()),
     }
 }

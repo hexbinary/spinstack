@@ -111,7 +111,8 @@ takes none of them)
 | `clap` | Arguments, subcommands and help from one definition, which the `schema` command will also be generated from (ADR-0003 §5). Measured: +7 crates with these features, +12 with its defaults (colour, terminal width). `bpaf` (+6) cannot describe its own commands as fully; `lexopt` (+1) would mean writing help and schema by hand. | `std`, `derive`, `help`, `usage`, `error-context`, `suggestions`, `env`; no colour, no wrapping |
 | `rpassword` | Reads the password at `auth login` without echoing it. +2 crates. | default |
 | `sha2` | Cache file names: a hash of the account and the request, so names reveal neither. Already in the tree (the library's PKCE). | default |
-| `serde`, `serde_json`, `jiff`, `tokio`, `zeroize` | As in the library, already in the tree. | as the library |
+| `jiff` | As in the library, plus local times for `--at`: the system zone and the OS's zone database. No crate added on macOS or Linux (on Windows `tz-system` adds `windows-link`, and named zones need a bundled database not enabled here). | `std`, `serde`, `tz-system`, `tzdb-zoneinfo` |
+| `serde`, `serde_json`, `tokio`, `zeroize` | As in the library, already in the tree. | as the library |
 
 The settings file is JSON, not TOML as ADR-0003 expected: a TOML reader
 would add 6 crates for one small file the CLI writes itself.

@@ -597,10 +597,12 @@ async fn rescheduling_moves_the_entry_and_is_read_back() {
     let (server, _gateway, client) = setup().await;
     let item = client.schedule_class(&token(1), at(24)).await.unwrap();
 
-    let moved = client.reschedule(&item, at(30)).await.unwrap();
+    // Once: `at` counts from now, and two calls can fall in different seconds.
+    let new_time = at(30);
+    let moved = client.reschedule(&item, new_time).await.unwrap();
 
     assert_ne!(moved.id, item.id);
-    assert_eq!(moved.scheduled_start_time, Some(at(30)));
+    assert_eq!(moved.scheduled_start_time, Some(new_time));
     assert_eq!(moved.ride_id().as_ref(), Some(token(1).ride_id()));
     assert_eq!(client.scheduled_class(&item.id).await.unwrap(), None);
     assert_eq!(
@@ -617,7 +619,7 @@ async fn rescheduling_moves_the_entry_and_is_read_back() {
     assert_eq!(reschedule["variables"]["input"]["id"], item.id.as_str());
     assert_eq!(
         reschedule["variables"]["input"]["scheduledStartTime"],
-        at(30).to_string()
+        new_time.to_string()
     );
 }
 

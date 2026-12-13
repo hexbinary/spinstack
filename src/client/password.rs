@@ -42,6 +42,7 @@ impl PasswordSource {
         &self.username
     }
 
+    /// Calls the function for the password.
     pub(crate) fn password(&self) -> Result<SecretString, Error> {
         (self.get)().map_err(Error::PasswordUnavailable)
     }

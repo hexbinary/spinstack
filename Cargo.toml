@@ -30,10 +30,18 @@ tracing = { version = "0.1.44", default-features = false, features = ["std"] }
 aws-lc-rs = { version = "1.20.0", default-features = false, features = ["aws-lc-sys"], optional = true }
 zeroize = "1.9.2"
 
+# macOS Keychain access: already built for reqwest's certificate checks,
+# so `keychain-macos` adds no crate.
+[target.'cfg(target_os = "macos")'.dependencies]
+security-framework = { version = "3.7.0", default-features = false, optional = true }
+
 [features]
 # Encrypted token file for machines without an OS credential store
 # (ADR-0002 §4).
 encrypted-file = ["dep:aws-lc-rs"]
+# The macOS Keychain as a token store and password source (ADR-0002 §3).
+# Does nothing on other platforms.
+keychain-macos = ["dep:security-framework"]
 
 [dev-dependencies]
 tempfile = "3.27.0"
@@ -42,6 +50,8 @@ wiremock = "0.6.5"
 
 [package.metadata.docs.rs]
 all-features = true
+# Platform stores (the macOS Keychain) only exist on their platform.
+targets = ["x86_64-unknown-linux-gnu", "aarch64-apple-darwin", "x86_64-pc-windows-msvc"]
 
 # Lints live here, not in source attributes, so one table governs the crate.
 # CI runs clippy with `-D warnings`: every warning below is an error there.

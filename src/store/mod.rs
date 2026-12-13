@@ -15,11 +15,15 @@ use crate::{StoreError, TokenSet};
 #[cfg(feature = "encrypted-file")]
 mod encrypted;
 mod file;
+#[cfg(all(feature = "keychain-macos", target_os = "macos"))]
+mod keychain;
 mod memory;
 
 #[cfg(feature = "encrypted-file")]
 pub use encrypted::{EncryptedFileStore, EncryptionKey};
 pub use file::FileStore;
+#[cfg(all(feature = "keychain-macos", target_os = "macos"))]
+pub use keychain::{KeychainError, KeychainPassword, KeychainStore};
 pub use memory::MemoryStore;
 
 /// A future that is boxed, so it can be returned from a trait method used

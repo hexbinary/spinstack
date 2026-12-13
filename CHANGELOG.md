@@ -74,6 +74,11 @@ follows [Semantic Versioning](https://semver.org/).
   entry id), read back at the new time with the old entry gone. Its
   mutation was read from the gateway's validation errors
   (`examples/probe.rs`), not copied from another client.
+- `KeychainStore` and `KeychainPassword` (feature `keychain-macos`,
+  ADR-0002 §3): tokens and the password in the macOS Keychain, tied to
+  the program that saved them. The lock and cooldown are files in a
+  directory the caller names; neither holds a secret. Keychain errors
+  carry only their code (`KeychainError`). Adds no crate.
 - `EncryptedFileStore` and `EncryptionKey` (feature `encrypted-file`,
   ADR-0002 §4): the token file encrypted with AES-256-GCM under a key the
   caller supplies, a fresh nonce on every save; a wrong key or a changed

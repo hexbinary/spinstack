@@ -64,9 +64,9 @@ async fn login(args: LoginArgs, paths: &Paths, out: &Output) -> Result<(), CliEr
     };
 
     // The store first: a locked Keychain fails here, before any request
-    // to Peloton.
+    // to Peloton. Unreadable old tokens do not: this login replaces them.
     let store = Store::open(&config, paths, true)?;
-    store.load().await?;
+    store.check_usable().await?;
     let password = read_password(args.password_stdin)?;
 
     let tokens = session::authenticator(&config)?
@@ -77,15 +77,79 @@ async fn login(args: LoginArgs, paths: &Paths, out: &Output) -> Result<(), CliEr
     #[cfg(target_os = "macos")]
     remember(&config, &password)?;
     config.save(paths)?;
+    let (removed, left) = match &existing {
+        Some(old) => forget_previous(old, &config, paths).await,
+        None => (Vec::new(), Vec::new()),
+    };
 
-    out.object(&json!({
+    let mut report = json!({
         "logged_in": true,
         "store": config.store.name(),
         "expires_at": tokens.expires_at.to_string(),
         "password_remembered": config.remember_password,
         "unattended_relogin": config.remember_password,
-    }));
+    });
+    if !removed.is_empty() {
+        report["removed_previous"] = json!(removed);
+    }
+    if !left.is_empty() {
+        report["left_behind"] = json!(left);
+        report["hint"] = json!(
+            "the previous login's items could not be removed (a locked Keychain?): \
+             run `spinstack auth login` again from the desktop to remove them"
+        );
+    }
+    out.object(&report);
     Ok(())
+}
+
+/// After a login that changed the account or the store, removes what the
+/// previous login kept, which no later command would reach: its tokens,
+/// its remembered password, and (for another account) its cache. Best
+/// effort, since the new login has already succeeded: what could not be
+/// removed is returned, to be reported.
+async fn forget_previous(
+    old: &Config,
+    new: &Config,
+    paths: &Paths,
+) -> (Vec<&'static str>, Vec<&'static str>) {
+    let (mut removed, mut left) = (Vec::new(), Vec::new());
+    let account_changed = old.username != new.username;
+    if !account_changed && old.store == new.store {
+        return (removed, left);
+    }
+    // Two encrypted logins share one file, which now holds the new tokens.
+    if !(old.store == StoreKind::Encrypted && new.store == StoreKind::Encrypted) {
+        let deleted = match Store::open(old, paths, false) {
+            Ok(store) => store.delete().await,
+            Err(err) => Err(err),
+        };
+        match deleted {
+            Ok(true) => removed.push("previous tokens"),
+            Ok(false) => {}
+            Err(_) => left.push("previous tokens"),
+        }
+    }
+    #[cfg(target_os = "macos")]
+    if old.store == StoreKind::Keychain && (account_changed || new.store != StoreKind::Keychain) {
+        let keychain = session::password(old);
+        match keychain.load() {
+            Ok(Some(_)) => match keychain.delete() {
+                Ok(()) => removed.push("previous password"),
+                Err(_) => left.push("previous password"),
+            },
+            Ok(None) => {}
+            Err(_) => left.push("previous password"),
+        }
+    }
+    if account_changed {
+        match crate::cache::Cache::new(paths, &old.username, false).clear_account() {
+            Ok(true) => removed.push("previous cache"),
+            Ok(false) => {}
+            Err(_) => left.push("previous cache"),
+        }
+    }
+    (removed, left)
 }
 
 /// Keeps the password in the Keychain, or removes an old one, as `config`
@@ -178,6 +242,9 @@ async fn logout(args: &LogoutArgs, paths: &Paths, out: &Output) -> Result<(), Cl
     if Store::open(&config, paths, false)?.delete().await? {
         removed.push("tokens");
     }
+    // A password an earlier Keychain login kept is removed when the store
+    // or account changes (`forget_previous`); reading the Keychain here
+    // for any other store would fail over ssh, where it is locked.
     #[cfg(target_os = "macos")]
     if config.store == StoreKind::Keychain {
         let keychain = session::password(&config);

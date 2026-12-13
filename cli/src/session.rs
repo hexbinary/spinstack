@@ -4,7 +4,7 @@ use std::time::Duration;
 
 use spinstack::auth::{AuthConfig, Authenticator};
 use spinstack::store::{EncryptedFileStore, EncryptionKey, TokenStore as _};
-use spinstack::{Client, SecretString, Timestamp, TokenSet, Url};
+use spinstack::{Client, SecretString, StoreError, Timestamp, TokenSet, Url};
 
 use crate::config::{Config, StoreKind};
 use crate::fail::CliError;
@@ -64,6 +64,22 @@ impl Store {
         })
     }
 
+    /// Checks the store can be used before a login, so a locked Keychain
+    /// fails before any request. Tokens that cannot be read (a lost key,
+    /// a damaged item) are no obstacle: the login replaces them.
+    pub(crate) async fn check_usable(&self) -> Result<(), CliError> {
+        let loaded = match self {
+            #[cfg(target_os = "macos")]
+            Self::Keychain(store) => store.load().await.map(drop),
+            Self::Encrypted(store) => store.load().await.map(drop),
+            Self::Empty => Ok(()),
+        };
+        match loaded {
+            Ok(()) | Err(StoreError::Corrupt) => Ok(()),
+            Err(err) => Err(err.into()),
+        }
+    }
+
     pub(crate) async fn save(&self, tokens: &TokenSet) -> Result<(), CliError> {
         match self {
             #[cfg(target_os = "macos")]
@@ -113,7 +129,7 @@ impl Store {
 /// The encryption key, from its own owner-only file.
 fn key(paths: &Paths, create: bool) -> Result<Option<EncryptionKey>, CliError> {
     let path = paths.state_dir.join("key");
-    match std::fs::read_to_string(&path) {
+    match std::fs::read_to_string(&path).map(zeroize::Zeroizing::new) {
         Ok(text) => {
             let text = SecretString::from(text.trim().to_owned());
             Ok(Some(EncryptionKey::from_base64(&text)?))

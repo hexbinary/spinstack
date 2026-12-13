@@ -83,11 +83,7 @@ async fn run(
         cache: &cache,
         out,
     };
-    let writer = write::Writer {
-        ctx: &ctx,
-        paths: &paths,
-        read_only: global.read_only || config.read_only,
-    };
+    let writer = write::Writer::new(&ctx, &paths, global.read_only || config.read_only);
     match command {
         Command::Bookmarks { command } => writer.bookmarks(command).await,
         Command::Stack {

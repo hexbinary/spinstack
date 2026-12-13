@@ -15,7 +15,7 @@ use common::{fixture, logged_in, run};
 use jiff::{SignedDuration, Timestamp};
 use serde_json::{Value, json};
 use spinstack::ids::{ClassToken, RideId};
-use wiremock::matchers::{method, path};
+use wiremock::matchers::{body_string_contains, method, path};
 use wiremock::{Mock, MockServer, Request, Respond, ResponseTemplate};
 
 const R1: &str = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb1";
@@ -538,4 +538,89 @@ async fn write_help_opens_with_the_warning() {
         "{}",
         top.stdout
     );
+}
+
+#[tokio::test]
+async fn a_write_sent_but_not_read_back_says_its_state_is_unknown() {
+    // The add goes through; every later request (the read-back) fails.
+    let server = MockServer::start().await;
+    let home = logged_in(&server).await;
+    let start = in_days(3);
+    Mock::given(method("POST"))
+        .and(path("/graphql"))
+        .and(body_string_contains("AddClassToSchedule"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({ "data": {
+            "addClassToSchedule": Gateway::entry_json("entry-1", &token(R1), start),
+        } })))
+        .with_priority(1)
+        .mount(&server)
+        .await;
+    Mock::given(method("POST"))
+        .and(path("/graphql"))
+        .respond_with(ResponseTemplate::new(503))
+        .with_priority(5)
+        .mount(&server)
+        .await;
+
+    let added = run(
+        home.path(),
+        &server,
+        &["schedule", "add", R1, "--at", &start.to_string()],
+        "",
+    )
+    .await;
+
+    assert_eq!(added.code, 9, "{}", added.stderr);
+    let error = added.error();
+    assert_eq!(error["error"], "upstream");
+    assert_eq!(error["write_state"], "unknown");
+    assert!(error["hint"].as_str().unwrap().contains("before retrying"));
+    let log = audit(home.path());
+    assert_eq!(log[0]["outcome"], "upstream");
+    assert_eq!(log[0]["write_state"], "unknown");
+}
+
+#[tokio::test]
+async fn a_failure_before_the_write_is_sent_is_not_uncertain() {
+    let server = MockServer::start().await;
+    let home = logged_in(&server).await;
+    Mock::given(method("POST"))
+        .and(path("/graphql"))
+        .respond_with(ResponseTemplate::new(503))
+        .mount(&server)
+        .await;
+
+    let cleared = run(home.path(), &server, &["stack", "clear", "--yes"], "").await;
+
+    assert_eq!(cleared.code, 9, "{}", cleared.stderr);
+    assert!(cleared.error().get("write_state").is_none());
+    assert!(audit(home.path())[0].get("write_state").is_none());
+}
+
+#[tokio::test]
+async fn read_only_answers_before_input_checks_and_every_refusal_is_logged() {
+    let (server, gateway, home) = setup().await;
+
+    let read_only = run(home.path(), &server, &["stack", "clear", "--read-only"], "").await;
+    assert_eq!(read_only.code, 7, "read-only first, not \"add --yes\"");
+
+    let no_yes = run(home.path(), &server, &["stack", "clear"], "").await;
+    assert_eq!(no_yes.code, 2);
+    let past = run(
+        home.path(),
+        &server,
+        &["schedule", "add", R1, "--at", "2000-01-01T07:00:00Z"],
+        "",
+    )
+    .await;
+    assert_eq!(past.code, 2);
+
+    let log = audit(home.path());
+    let outcomes: Vec<&str> = log.iter().map(|l| l["outcome"].as_str().unwrap()).collect();
+    assert_eq!(
+        outcomes,
+        ["refused_read_only", "invalid_input", "invalid_input"]
+    );
+    assert_eq!(log[2]["args"]["at"], "2000-01-01T07:00:00Z");
+    assert_eq!(gateway.operations(), Vec::<String>::new(), "nothing sent");
 }

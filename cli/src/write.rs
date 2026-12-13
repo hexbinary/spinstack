@@ -2,6 +2,7 @@
 //! help and output, rehearsable with `--dry-run`, recorded in an audit
 //! log, and each with the command that undoes it.
 
+use std::cell::Cell;
 use std::io::Write as _;
 
 use serde_json::{Value, json};
@@ -29,12 +30,34 @@ struct Report {
 }
 
 pub(crate) struct Writer<'a> {
-    pub(crate) ctx: &'a Ctx<'a>,
-    pub(crate) paths: &'a Paths,
-    pub(crate) read_only: bool,
+    ctx: &'a Ctx<'a>,
+    paths: &'a Paths,
+    read_only: bool,
+    /// Set just before the request that changes the account. An error
+    /// after it leaves the account's state unknown: the change may have
+    /// been made even though its read-back failed.
+    sent: Cell<bool>,
 }
 
-impl Writer<'_> {
+/// Error kinds that, once the write request is sent, do not say whether
+/// it took effect. `not_reflected`, `refused` and `graphql` do say.
+const UNCERTAIN_AFTER_SEND: [&str; 4] = ["upstream", "network", "rate_limited", "decode"];
+
+impl<'a> Writer<'a> {
+    pub(crate) fn new(ctx: &'a Ctx<'a>, paths: &'a Paths, read_only: bool) -> Self {
+        Self {
+            ctx,
+            paths,
+            read_only,
+            sent: Cell::new(false),
+        }
+    }
+
+    /// Call right before the request that changes the account.
+    fn sending(&self) {
+        self.sent.set(true);
+    }
+
     pub(crate) async fn bookmarks(&self, command: BookmarksCommand) -> Result<(), CliError> {
         let (class, flags, bookmark) = match command {
             BookmarksCommand::Add { class, flags } => (class, flags, true),
@@ -50,6 +73,7 @@ impl Writer<'_> {
             let client = self.ctx.client;
             let before = client.class_details(&class).await?.ride.is_favorite;
             if !flags.dry_run {
+                self.sending();
                 if bookmark {
                     client.add_favorite(&class).await?;
                 } else {
@@ -85,6 +109,7 @@ impl Writer<'_> {
                         after.push(class.clone());
                         after
                     } else {
+                        self.sending();
                         ids(&self
                             .ctx
                             .client
@@ -108,6 +133,7 @@ impl Writer<'_> {
                         after.remove(at);
                         after
                     } else {
+                        self.sending();
                         ids(&self.ctx.client.remove_from_stack(&class).await?)
                     };
                     Ok(stack_report("stack.remove", &before, &after))
@@ -120,17 +146,20 @@ impl Writer<'_> {
                 yes,
                 flags,
             } => {
-                let classes = match from {
-                    Some(file) => classes_from(&file)?,
-                    None => classes,
-                };
-                confirm(yes, &flags, "replaces your whole Stack")?;
-                let args = json!({ "classes": classes });
+                // Logged as given; checked inside `perform`, so a refusal
+                // is logged too and read-only mode answers first.
+                let args = json!({ "classes": classes, "from": from });
                 self.perform("stack.set", args, &flags, async {
+                    let classes = match &from {
+                        Some(file) => classes_from(file)?,
+                        None => classes,
+                    };
+                    confirm(yes, &flags, "replaces your whole Stack")?;
                     let before = self.stack_ids().await?;
                     let after = if flags.dry_run {
-                        classes.clone()
+                        classes
                     } else {
+                        self.sending();
                         let tokens: Vec<ClassToken> =
                             classes.iter().map(ClassToken::from_ride).collect();
                         ids(&self.ctx.client.set_stack(&tokens).await?)
@@ -140,10 +169,11 @@ impl Writer<'_> {
                 .await
             }
             StackCommand::Clear { yes, flags } => {
-                confirm(yes, &flags, "empties your Stack")?;
                 self.perform("stack.clear", json!({}), &flags, async {
+                    confirm(yes, &flags, "empties your Stack")?;
                     let before = self.stack_ids().await?;
                     if !flags.dry_run {
+                        self.sending();
                         self.ctx.client.clear_stack().await?;
                     }
                     Ok(stack_report("stack.clear", &before, &[]))
@@ -161,12 +191,13 @@ impl Writer<'_> {
         match command {
             ScheduleCommand::List { .. } | ScheduleCommand::Get { .. } => unreachable_read(),
             ScheduleCommand::Add { class, when, flags } => {
-                let start = start_time(&when)?;
-                let args = json!({ "class": class, "at": start.to_string() });
+                let args = json!({ "class": class, "at": when.at, "tz": when.tz });
                 self.perform("schedule.add", args, &flags, async {
+                    let start = start_time(&when)?;
                     let after = if flags.dry_run {
                         json!({ "ride_id": class, "scheduled_start_time": start.to_string() })
                     } else {
+                        self.sending();
                         let added = self
                             .ctx
                             .client
@@ -188,14 +219,15 @@ impl Writer<'_> {
                 .await
             }
             ScheduleCommand::Move { id, when, flags } => {
-                let start = start_time(&when)?;
-                let args = json!({ "entry": id, "at": start.to_string() });
+                let args = json!({ "entry": id, "at": when.at, "tz": when.tz });
                 self.perform("schedule.move", args, &flags, async {
+                    let start = start_time(&when)?;
                     let item = self.entry_by_id(&id).await?;
                     let before = entry(&item)?;
                     let after = if flags.dry_run {
                         json!({ "id": null, "ride_id": item.ride_id(), "scheduled_start_time": start.to_string() })
                     } else {
+                        self.sending();
                         entry(&self.ctx.client.reschedule(&item, start).await?)?
                     };
                     let undo = match (after["id"].as_str(), item.scheduled_start_time) {
@@ -220,6 +252,7 @@ impl Writer<'_> {
                     let item = self.entry_by_id(&id).await?;
                     let before = entry(&item)?;
                     if !flags.dry_run {
+                        self.sending();
                         self.ctx.client.unschedule(&item).await?;
                     }
                     let undo = match (item.ride_id(), item.scheduled_start_time) {
@@ -249,8 +282,10 @@ impl Writer<'_> {
             .ok_or_else(|| spinstack::Error::NotFound.into())
     }
 
-    /// Runs one write: refused in read-only mode before any request, then
-    /// recorded in the audit log whatever the outcome, then reported.
+    /// Runs one write: refused in read-only mode before anything else
+    /// (input included), then recorded in the audit log whatever the
+    /// outcome, then reported. An error after the write request was sent
+    /// is marked `"write_state": "unknown"`, so it is not blindly retried.
     async fn perform(
         &self,
         action: &'static str,
@@ -259,7 +294,7 @@ impl Writer<'_> {
         body: impl Future<Output = Result<Report, CliError>>,
     ) -> Result<(), CliError> {
         if self.read_only {
-            self.audit(action, &args, flags.dry_run, "refused_read_only");
+            self.audit(action, &args, flags.dry_run, "refused_read_only", false);
             return Err(CliError::new(
                 exit::WRITE_NOT_ALLOWED,
                 "write_not_allowed",
@@ -273,13 +308,28 @@ impl Writer<'_> {
             ));
         }
         let result = body.await;
+        let uncertain = self.sent.get()
+            && result
+                .as_ref()
+                .is_err_and(|err| UNCERTAIN_AFTER_SEND.contains(&err.kind()));
         let outcome = match (&result, flags.dry_run) {
             (Ok(_), true) => "dry_run",
             (Ok(_), false) => "ok",
             (Err(err), _) => err.kind(),
         };
-        self.audit(action, &args, flags.dry_run, outcome);
-        let report = result?;
+        self.audit(action, &args, flags.dry_run, outcome, uncertain);
+        let report = result.map_err(|err| {
+            if uncertain {
+                err.with("write_state", "unknown").with(
+                    "hint",
+                    "the write was sent but could not be read back, so it may have \
+                     taken effect: read the state again (`stack show`, `schedule list`, \
+                     `classes get`) before retrying; do not repeat it blindly",
+                )
+            } else {
+                err
+            }
+        })?;
         let performed = !flags.dry_run;
         let mut write = json!({
             "performed": performed,
@@ -303,14 +353,21 @@ impl Writer<'_> {
     /// Appends one line to the audit log: when, what, with which ids, and
     /// how it ended. Never a secret or a response body. A log that cannot
     /// be written is not an error: the write itself already happened.
-    fn audit(&self, action: &str, args: &Value, dry_run: bool, outcome: &str) {
-        let line = json!({
+    fn audit(&self, action: &str, args: &Value, dry_run: bool, outcome: &str, uncertain: bool) {
+        let mut line = json!({
             "at": Timestamp::now().to_string(),
             "action": action,
             "args": args,
             "dry_run": dry_run,
             "outcome": outcome,
         });
+        if uncertain {
+            line["write_state"] = json!("unknown");
+        }
+        // One write call per line: with O_APPEND, lines from processes
+        // writing at once do not interleave.
+        let mut text = line.to_string();
+        text.push('\n');
         let path = self.paths.state_dir.join("audit.jsonl");
         if paths::private_dir(&self.paths.state_dir).is_err() {
             return;
@@ -323,7 +380,7 @@ impl Writer<'_> {
             options.mode(0o600);
         }
         if let Ok(mut file) = options.open(path) {
-            let _ = writeln!(file, "{line}");
+            let _ = file.write_all(text.as_bytes());
         }
     }
 }

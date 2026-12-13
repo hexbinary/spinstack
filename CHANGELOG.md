@@ -20,6 +20,12 @@ member, so library users pull in none of its dependencies.
   macOS the tokens and the password are kept in the Keychain, for
   unattended re-login; `--store encrypted` keeps the tokens in an
   encrypted file (its key in a separate owner-only file) and no password.
+  Tokens that can no longer be read do not block a new login, which
+  replaces them. A login to another account or store removes what the
+  previous one kept (tokens, Keychain password, the other account's
+  cache) and reports anything it could not remove. A mistyped `auth
+  login` command line never echoes its values, in case one is the
+  password.
 - Every read: `me`, `overview`, `achievements`, `workouts list|get|graph`,
   `classes search|get|filters|categories`, `instructors list`, `library`,
   `stack show`, `schedule list|get`. Class search takes an instructor by
@@ -51,7 +57,12 @@ member, so library users pull in none of its dependencies.
 - `--read-only` (or `"read_only": true` in the settings) refuses every
   write with exit 7, before any request. Every write, refused or not, is
   recorded in an owner-only audit log (`audit.jsonl` in the state
-  directory): time, action, ids, outcome.
+  directory): time, action, ids, outcome. Input errors are checked after
+  the read-only check, so they are logged too.
+- A write whose request was sent but whose result could not be read back
+  (network, upstream, rate limit, decode) fails with `"write_state":
+  "unknown"` in the error and the audit log, and a hint to read the state
+  again rather than repeat the write.
 - Every failure is one JSON object on stderr with a fixed exit code and,
   where there is one, the next step.
 

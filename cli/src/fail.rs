@@ -194,7 +194,10 @@ pub(crate) fn from_clap(err: &clap::Error) -> ExitCode {
             .report()
         }
         _ => {
-            let text = err.to_string();
+            let mut text = err.to_string();
+            if is_login() {
+                text = redact_values(err, text);
+            }
             let first = text.lines().next().unwrap_or("invalid command line");
             CliError::new(
                 exit::INVALID_INPUT,
@@ -205,4 +208,26 @@ pub(crate) fn from_clap(err: &clap::Error) -> ExitCode {
             .report()
         }
     }
+}
+
+/// Whether this command line is an `auth login`, where a stray word may
+/// be the password typed in the wrong place.
+fn is_login() -> bool {
+    let args: Vec<std::ffi::OsString> = std::env::args_os().skip(1).collect();
+    args.iter().any(|a| a == "auth") && args.iter().any(|a| a == "login")
+}
+
+/// Clap quotes what it could not parse; at `auth login` that can be the
+/// password, so the values go, the flag names stay (ADR-0003 §4).
+fn redact_values(err: &clap::Error, mut text: String) -> String {
+    use clap::error::{ContextKind, ContextValue};
+    for kind in [ContextKind::InvalidArg, ContextKind::InvalidValue] {
+        if let Some(ContextValue::String(value)) = err.get(kind)
+            && !value.is_empty()
+            && !(kind == ContextKind::InvalidArg && value.starts_with('-'))
+        {
+            text = text.replace(value.as_str(), "<redacted>");
+        }
+    }
+    text
 }

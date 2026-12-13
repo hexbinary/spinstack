@@ -287,3 +287,35 @@ async fn table_format_is_plain_text() {
         status.stdout
     );
 }
+
+#[tokio::test]
+async fn login_replaces_tokens_it_cannot_read() {
+    let (server, home) = (MockServer::start().await, tempfile::tempdir().unwrap());
+    mount_login(&server).await;
+    assert_eq!(run(home.path(), &server, LOGIN, PASSWORD).await.code, 0);
+    // The key is lost; the old token file can no longer be decrypted.
+    std::fs::remove_file(home.path().join("state/key")).unwrap();
+
+    let again = run(home.path(), &server, LOGIN, PASSWORD).await;
+
+    assert_eq!(again.code, 0, "{}", again.stderr);
+    let status = run(home.path(), &server, &["auth", "status"], "").await;
+    assert_eq!(status.json()["logged_in"], true);
+}
+
+#[tokio::test]
+async fn a_password_typed_as_an_argument_is_not_echoed() {
+    let (server, home) = (MockServer::start().await, tempfile::tempdir().unwrap());
+
+    let typo = run(
+        home.path(),
+        &server,
+        &["auth", "login", "--username", USERNAME, PASSWORD],
+        "",
+    )
+    .await;
+
+    assert_eq!(typo.code, 2);
+    assert_eq!(typo.error()["error"], "invalid_input");
+    typo.assert_no_secrets_but_username();
+}

@@ -248,11 +248,13 @@ async fn status_counts_entries_clear_empties_and_logout_removes_the_accounts_cac
 }
 
 #[tokio::test]
-async fn another_account_does_not_see_the_first_ones_cache() {
+async fn another_account_does_not_see_the_first_ones_cache_which_goes() {
     let server = MockServer::start().await;
     let home = logged_in(&server).await;
     let route = serve_workouts(&server).await;
     run(home.path(), &server, &["workouts", "list"], "").await;
+    let accounts = || std::fs::read_dir(home.path().join("cache")).map_or(0, Iterator::count);
+    assert_eq!(accounts(), 1);
 
     let other = run(
         home.path(),
@@ -268,6 +270,9 @@ async fn another_account_does_not_see_the_first_ones_cache() {
     )
     .await;
     assert_eq!(other.code, 0, "{}", other.stderr);
+    // The first account's data does not stay behind on the machine.
+    assert_eq!(other.json()["removed_previous"], json!(["previous cache"]));
+    assert_eq!(accounts(), 0);
     let list = run(home.path(), &server, &["workouts", "list"], "").await;
 
     assert!(list.json().get("cached_at").is_none());

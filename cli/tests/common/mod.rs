@@ -36,7 +36,17 @@ impl Run {
 
     /// Neither stream carries a secret or the username.
     pub(crate) fn assert_no_secrets(&self) {
-        for secret in [PASSWORD, "synthetic-access", "synthetic-refresh", USERNAME] {
+        self.assert_absent(&[PASSWORD, "synthetic-access", "synthetic-refresh", USERNAME]);
+    }
+
+    /// Neither stream carries a secret (the username may appear, e.g.
+    /// when it was given on the command line).
+    pub(crate) fn assert_no_secrets_but_username(&self) {
+        self.assert_absent(&[PASSWORD, "synthetic-access", "synthetic-refresh"]);
+    }
+
+    fn assert_absent(&self, secrets: &[&str]) {
+        for &secret in secrets {
             assert!(
                 !self.stdout.contains(secret),
                 "{secret} in stdout: {}",

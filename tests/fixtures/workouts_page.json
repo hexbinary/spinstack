@@ -1,0 +1,68 @@
+{
+  "data": [
+    {
+      "id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa1",
+      "user_id": "0123456789abcdef0123456789abcdef",
+      "fitness_discipline": "cycling",
+      "status": "COMPLETE",
+      "created_at": 1800000000,
+      "start_time": 1800000005,
+      "end_time": 1800001805,
+      "timezone": "Etc/UTC",
+      "total_work": 360000.5,
+      "calories": 420.0,
+      "is_total_work_personal_record": false,
+      "has_pedaling_metrics": true,
+      "device_type": "home_bike_v1",
+      "effort_zones": {
+        "heart_rate_zone_durations": {
+          "heart_rate_z1_duration": 60,
+          "heart_rate_z2_duration": 600,
+          "heart_rate_z3_duration": 900,
+          "heart_rate_z4_duration": 240,
+          "heart_rate_z5_duration": 0
+        },
+        "total_effort_points": 40.5
+      },
+      "ride": {
+        "id": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb1",
+        "title": "30 min Synthetic Ride",
+        "fitness_discipline": "cycling",
+        "duration": 1800,
+        "pedaling_start_offset": 60,
+        "original_air_time": 1790000000,
+        "difficulty_estimate": 7.25,
+        "instructor_id": "cccccccccccccccccccccccccccccc01",
+        "is_archived": true,
+        "metrics": ["heart_rate", "cadence", "calories"],
+        "instructor": {
+          "id": "cccccccccccccccccccccccccccccc01",
+          "name": "Synthetic Instructor",
+          "fitness_disciplines": ["cycling", "strength"]
+        }
+      }
+    },
+    {
+      "id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa2",
+      "fitness_discipline": "strength",
+      "status": "IN_PROGRESS",
+      "start_time": 1799990000,
+      "end_time": null,
+      "total_work": 0,
+      "ride": {
+        "id": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb2",
+        "title": "10 min Synthetic Strength",
+        "duration": 600,
+        "instructor": null
+      }
+    }
+  ],
+  "page": 0,
+  "page_count": 21,
+  "total": 42,
+  "limit": 2,
+  "show_next": true,
+  "show_previous": false,
+  "summary": { "2027-01": 2 },
+  "next": { "created_at": 1799990000, "workout_id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa2" }
+}

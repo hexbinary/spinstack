@@ -50,12 +50,17 @@ mod error;
 mod http;
 pub mod ids;
 pub mod store;
+mod time;
 mod token;
+mod unmodelled;
+pub mod workouts;
 
 pub use account::Me;
 pub use client::{Client, ClientBuilder, PasswordSource};
 pub use error::{Error, StoreError};
 pub use token::TokenSet;
+pub use unmodelled::Unmodelled;
+pub use workouts::{Instructor, Ride, Workout, WorkoutPage};
 
 // Types from other crates that appear in spinstack's API, re-exported so a
 // caller does not have to depend on those crates (and match their versions)

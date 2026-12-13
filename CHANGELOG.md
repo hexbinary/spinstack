@@ -36,6 +36,12 @@ follows [Semantic Versioning](https://semver.org/).
   Fields the types do not model are kept in `extra` and their names
   logged at `debug`.
 - Errors `InvalidRequest` and `PasswordUnavailable`.
+- `Client::workouts` (a page, newest first) and `Client::workout`, with
+  each workout's class (`Ride`) and `Instructor` embedded. Times are
+  `Timestamp`s; only ids are required.
+- `Unmodelled`: the type of every `extra` field. Its `Debug` lists field
+  names only, because Peloton's responses carry personal data and even
+  third-party tokens (`/api/me` includes a `facebook_access_token`).
 - Examples: `login` (live login check) and `shape` (prints a response's
   field names and types, never its values).
 - Password login keeps Auth0's cookies itself, sent only to Auth0's

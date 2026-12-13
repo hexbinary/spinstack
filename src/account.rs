@@ -7,6 +7,7 @@ use crate::Error;
 use crate::client::Client;
 use crate::decode::{self, Extra};
 use crate::ids::UserId;
+use crate::unmodelled::Unmodelled;
 
 /// The logged-in member, from `/api/me`.
 ///
@@ -21,7 +22,7 @@ pub struct Me {
     pub username: Option<String>,
     /// Fields spinstack does not model, by name.
     #[serde(flatten)]
-    pub extra: Map<String, Value>,
+    pub extra: Unmodelled,
 }
 
 impl Extra for Me {

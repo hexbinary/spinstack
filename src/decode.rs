@@ -13,6 +13,8 @@ pub(crate) trait Extra {
     const NAME: &'static str;
     /// Fields spinstack does not model, by name.
     fn extra(&self) -> &Map<String, Value>;
+    /// Calls [`log_unmodelled`] on each nested response type.
+    fn log_nested(&self) {}
 }
 
 /// Decodes `bytes` as `T`, as [`json`] does, and logs the names of the
@@ -20,11 +22,17 @@ pub(crate) trait Extra {
 /// names are logged: values can be personal data.
 pub(crate) fn typed<T: DeserializeOwned + Extra>(bytes: &[u8]) -> Result<T, Error> {
     let value: T = json(bytes)?;
-    log_unmodelled(T::NAME, value.extra());
+    log_unmodelled(&value);
     Ok(value)
 }
 
-fn log_unmodelled(name: &'static str, extra: &Map<String, Value>) {
+/// Logs `value`'s unmodelled field names, then its nested types'.
+pub(crate) fn log_unmodelled<T: Extra>(value: &T) {
+    log_names(T::NAME, value.extra());
+    value.log_nested();
+}
+
+fn log_names(name: &'static str, extra: &Map<String, Value>) {
     static LOGGED: Mutex<Vec<&'static str>> = Mutex::new(Vec::new());
     if extra.is_empty() {
         return;

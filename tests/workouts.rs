@@ -188,3 +188,94 @@ async fn debug_output_never_shows_unmodelled_values() {
     // Still there for a caller who asks.
     assert_eq!(me.extra["email"], "rider@example.test");
 }
+
+#[tokio::test]
+async fn a_performance_graph_decodes_samples_summaries_and_targets() {
+    let server = MockServer::start().await;
+    Mock::given(method("GET"))
+        .and(path(
+            "/api/workout/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa1/performance_graph",
+        ))
+        .and(query_param("every_n", "5"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(fixture("performance_graph.json")))
+        .expect(1)
+        .mount(&server)
+        .await;
+
+    let id: WorkoutId = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa1".parse().unwrap();
+    let graph = client(&server)
+        .await
+        .performance_graph(&id, 5)
+        .await
+        .unwrap();
+
+    assert_eq!(graph.duration, Some(30));
+    assert_eq!(graph.seconds_since_pedaling_start, [0, 5, 10, 15, 20, 25]);
+    let output = graph.metric("output").unwrap();
+    assert_eq!(output.display_unit.as_deref(), Some("watts"));
+    assert_eq!(output.max_value, Some(210.0));
+    assert_eq!(
+        output.values.len(),
+        graph.seconds_since_pedaling_start.len()
+    );
+    assert_eq!(graph.metric("speed").unwrap().values[3], Some(21.25));
+    // A gap in the heart-rate samples stays a gap.
+    let heart_rate = graph.metric("heart_rate").unwrap();
+    assert_eq!(heart_rate.values[2], None);
+    assert!(heart_rate.extra.contains_key("zones"));
+    assert!(graph.metric("cadence").is_none());
+
+    assert_eq!(graph.summaries[1].slug, "distance");
+    assert_eq!(graph.summaries[1].value, Some(0.15));
+    assert_eq!(graph.average_summaries[0].value, Some(150.0));
+    assert_eq!(graph.segments[1].name.as_deref(), Some("Ride"));
+    assert_eq!(graph.segments[1].start_time_offset, Some(10));
+
+    let targets = graph.target_metrics_performance_data.as_ref().unwrap();
+    let first = &targets.target_metrics[0];
+    assert_eq!(first.offsets.map(|o| (o.start, o.end)), Some((0, 9)));
+    assert_eq!(first.metrics[0].name, "cadence");
+    assert_eq!(
+        (first.metrics[0].lower, first.metrics[0].upper),
+        (Some(70.0), Some(80.0))
+    );
+    assert!(targets.extra.contains_key("time_in_metric"));
+    assert!(graph.extra.contains_key("splits_data"));
+}
+
+#[tokio::test]
+async fn a_performance_graph_needs_a_sampling_interval() {
+    let server = MockServer::start().await;
+    let id: WorkoutId = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa1".parse().unwrap();
+    let err = client(&server)
+        .await
+        .performance_graph(&id, 0)
+        .await
+        .unwrap_err();
+    assert!(matches!(err, Error::InvalidRequest { .. }), "{err:?}");
+    assert!(server.received_requests().await.unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn a_metric_without_a_slug_names_where() {
+    let server = MockServer::start().await;
+    let mut graph = fixture("performance_graph.json");
+    graph["metrics"][2].as_object_mut().unwrap().remove("slug");
+    Mock::given(path(
+        "/api/workout/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa1/performance_graph",
+    ))
+    .respond_with(ResponseTemplate::new(200).set_body_json(graph))
+    .mount(&server)
+    .await;
+
+    let id: WorkoutId = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa1".parse().unwrap();
+    let err = client(&server)
+        .await
+        .performance_graph(&id, 1)
+        .await
+        .unwrap_err();
+    let Error::Decode { path } = &err else {
+        panic!("expected Decode, got {err:?}");
+    };
+    assert!(path.starts_with("metrics[2]"), "{path}");
+}

@@ -1,0 +1,58 @@
+{
+  "duration": 30,
+  "seconds_since_pedaling_start": [0, 5, 10, 15, 20, 25],
+  "metrics": [
+    {
+      "slug": "output",
+      "display_name": "Output",
+      "display_unit": "watts",
+      "average_value": 150,
+      "max_value": 210,
+      "values": [90, 140, 180, 210, 160, 120]
+    },
+    {
+      "slug": "speed",
+      "display_name": "Speed",
+      "display_unit": "mph",
+      "average_value": 18.4,
+      "max_value": 21.25,
+      "values": [15.5, 18.0, 19.75, 21.25, 18.5, 17.0]
+    },
+    {
+      "slug": "heart_rate",
+      "display_name": "Heart Rate",
+      "display_unit": "bpm",
+      "average_value": 131,
+      "max_value": 150,
+      "values": [110, 120, null, 150, 140, 135],
+      "zones": [{ "slug": "zone1", "duration": 10 }]
+    }
+  ],
+  "summaries": [
+    { "slug": "total_output", "display_name": "Total Output", "display_unit": "kj", "value": 270 },
+    { "slug": "distance", "display_name": "Distance", "display_unit": "mi", "value": 0.15 }
+  ],
+  "average_summaries": [
+    { "slug": "avg_output", "display_name": "Avg Output", "display_unit": "watts", "value": 150 }
+  ],
+  "segment_list": [
+    { "id": "dddddddddddddddddddddddddddddd01", "name": "Warm Up", "start_time_offset": 0, "length": 10, "intensity_in_mets": 3.5, "is_drill": false },
+    { "id": "dddddddddddddddddddddddddddddd02", "name": "Ride", "start_time_offset": 10, "length": 20, "intensity_in_mets": 8.0, "is_drill": false }
+  ],
+  "target_metrics_performance_data": {
+    "target_metrics": [
+      {
+        "offsets": { "start": 0, "end": 9 },
+        "segment_type": "warmup",
+        "metrics": [
+          { "name": "cadence", "lower": 70, "upper": 80 },
+          { "name": "resistance", "lower": 25, "upper": 35 }
+        ]
+      }
+    ],
+    "time_in_metric": [{ "name": "cadence", "value": 8 }]
+  },
+  "effort_zones": { "total_effort_points": 3.5 },
+  "splits_data": { "splits": [] },
+  "performance_graph_available": true
+}

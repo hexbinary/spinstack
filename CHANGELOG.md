@@ -39,10 +39,14 @@ follows [Semantic Versioning](https://semver.org/).
 - `Client::workouts` (a page, newest first) and `Client::workout`, with
   each workout's class (`Ride`) and `Instructor` embedded. Times are
   `Timestamp`s; only ids are required.
+- `Client::performance_graph`: a workout's metrics sampled every
+  `every_n` seconds, with totals, averages, the class's segments and its
+  target ranges. Samples are `Option<f64>`, so gaps stay gaps.
 - `Unmodelled`: the type of every `extra` field. Its `Debug` lists field
   names only, because Peloton's responses carry personal data and even
   third-party tokens (`/api/me` includes a `facebook_access_token`).
-- Examples: `login` (live login check) and `shape` (prints a response's
-  field names and types, never its values).
+- Examples: `login` (live login check), `shape` (prints a response's
+  field names and types, never its values) and `typed` (runs every typed
+  read on the latest workout).
 - Password login keeps Auth0's cookies itself, sent only to Auth0's
   origin, instead of using reqwest's `cookies` feature: 12 fewer crates.

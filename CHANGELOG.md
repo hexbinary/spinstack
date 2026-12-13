@@ -61,7 +61,8 @@ follows [Semantic Versioning](https://semver.org/).
   `Stack::contains`, and `Client::stacked_classes` (the Stack with each
   class's details).
 - `Client::schedule_entries` lists every kind of calendar entry
-  (`ScheduleEntry`); `Client::scheduled_class` finds one by id.
+  (`ScheduleEntry`); `Client::scheduled_class` finds one by id with the
+  gateway's `scheduledClass` query, in one request.
 - `ClassSort::Trending`; `ClassPage` types the library's browse
   categories, class types and disciplines.
 - `Client::overview` (streaks, personal records, workout and

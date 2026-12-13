@@ -17,6 +17,7 @@ use crate::client::graphql::Member;
 use crate::ids::{ClassToken, RideId};
 
 const SCHEDULED_CLASS: &str = "ScheduledClass";
+const DOES_NOT_EXIST: &str = "ScheduledClassDoesNotExistError";
 const SCHEDULED_CLASS_FIELDS: &str = "... on ScheduledClass { id scheduledStartTime \
      scheduledEndTime scheduleSource isScheduled joinToken pelotonClass { id } }";
 
@@ -125,6 +126,12 @@ struct AddData {
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
+struct LookupData {
+    scheduled_class: Member,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
 struct RescheduleData {
     reschedule_class: Member,
 }
@@ -205,22 +212,31 @@ impl Client {
             .collect()
     }
 
-    /// The scheduled class with this id, if it is still on the calendar,
-    /// looking from a day ago to the end of Peloton's two-week window.
+    /// The scheduled class with this id, if it is still on the calendar.
+    /// One request, by the entry's id.
     ///
     /// # Errors
     ///
-    /// As [`Client::schedule`].
+    /// [`Error::Refused`] if the gateway answers with an error type other
+    /// than "does not exist"; otherwise as [`Client::schedule`].
     pub async fn scheduled_class(
         &self,
         id: &ScheduledItemId,
     ) -> Result<Option<ScheduledClass>, Error> {
-        let (from, to) = upcoming()?;
-        Ok(self
-            .schedule(from, to)
-            .await?
-            .into_iter()
-            .find(|class| &class.id == id && class.is_scheduled != Some(false)))
+        let document = format!(
+            "query ScheduledClass($id: String!) {{ scheduledClass(scheduledClassId: $id) \
+             {{ __typename {SCHEDULED_CLASS_FIELDS} }} }}"
+        );
+        let data: LookupData = self
+            .graphql("ScheduledClass", &document, json!({ "id": id.as_str() }))
+            .await?;
+        if data.scheduled_class.typename == DOES_NOT_EXIST {
+            return Ok(None);
+        }
+        let class: ScheduledClass = data
+            .scheduled_class
+            .expect(SCHEDULED_CLASS, "data.scheduledClass")?;
+        Ok((class.is_scheduled != Some(false)).then_some(class))
     }
 
     /// Puts `class` on the calendar at `start`, and checks that the

@@ -164,6 +164,16 @@ impl Respond for &'static Gateway {
                     json!({ "addClassToSchedule": answer })
                 }
             }
+            "ScheduledClass" => {
+                let id = vars["id"].as_str().unwrap();
+                let calendar = self.calendar.lock().unwrap();
+                match calendar.iter().find(|item| item.id == id) {
+                    Some(item) => json!({ "scheduledClass": Gateway::item_json(item) }),
+                    None => json!({ "scheduledClass": {
+                        "__typename": "ScheduledClassDoesNotExistError",
+                    }}),
+                }
+            }
             // Moving an entry gives it a new id.
             "RescheduleClass" => {
                 let input = &vars["input"];
@@ -499,13 +509,17 @@ async fn other_kinds_of_calendar_entry_are_listed_by_kind() {
 
 #[tokio::test]
 async fn a_scheduled_class_is_found_by_id_until_removed() {
-    let (_server, _gateway, client) = setup().await;
+    let (_server, gateway, client) = setup().await;
     let item = client.schedule_class(&token(1), at(24)).await.unwrap();
 
+    let before = gateway.operations().len();
     assert_eq!(
         client.scheduled_class(&item.id).await.unwrap().as_ref(),
         Some(&item)
     );
+    // One lookup by id, not a scan of the calendar.
+    assert_eq!(&gateway.operations()[before..], ["ScheduledClass"]);
+
     client.unschedule(&item).await.unwrap();
     assert_eq!(client.scheduled_class(&item.id).await.unwrap(), None);
 }

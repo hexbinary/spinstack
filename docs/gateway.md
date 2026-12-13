@@ -48,8 +48,12 @@ observation with its date rather than rewriting the old one.
    `scheduledStartTime: DateTime!`. `ScheduledClass`, `CannotScheduleClassError`
    and `ScheduledClassDoesNotExistError` pass validation as fragments on
    it; `CannotRescheduleClassError` does not exist. A `scheduledClass`
-   query exists too. Read from validation errors with introspection off
-   (`examples/probe.rs`, 2026-12-12); nothing executed.
+   query exists too: `scheduledClass(scheduledClassId: String!)`, also
+   returning `ScheduledClassResponse`. Read from validation errors with
+   introspection off (`examples/probe.rs`, 2026-12-12); nothing executed.
+   **Live, same day:** `rescheduleClass` takes the calendar entry's own id
+   (not the class token), moves it to the new time under a new id, and the
+   old entry no longer reads back.
 
 ## Everywhere
 

@@ -283,6 +283,13 @@ async fn probe_schedule(
         yes(item.schedule_source.is_some()),
         yes(item.ride_id().as_ref() == Some(probe.ride_id())),
     );
+    let found = client.scheduled_class(&item.id).await?;
+    println!(
+        "   lookup by id: found {}; same entry {}",
+        yes(found.is_some()),
+        yes(found.as_ref() == Some(&item)),
+    );
+
     // 6. Move it a day later; then remove whichever entry exists.
     let later = start.checked_add(SignedDuration::from_hours(24))?;
     let item = match client.reschedule(&item, later).await {
@@ -303,7 +310,14 @@ async fn probe_schedule(
         }
     };
     match client.unschedule(&item).await {
-        Ok(()) => println!("   unschedule: read back yes, the entry is gone"),
+        Ok(()) => {
+            println!("   unschedule: read back yes, the entry is gone");
+            let found = client.scheduled_class(&item.id).await?;
+            println!(
+                "   lookup by id after removal: found {}",
+                yes(found.is_some())
+            );
+        }
         Err(err) => {
             println!(
                 "   unschedule: failed ({err}); remove the class from your calendar, 7 or 8 days from now"

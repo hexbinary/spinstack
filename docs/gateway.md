@@ -54,6 +54,9 @@ observation with its date rather than rewriting the old one.
    **Live, same day:** `rescheduleClass` takes the calendar entry's own id
    (not the class token), moves it to the new time under a new id, and the
    old entry no longer reads back.
+   `scheduledClass` finds an entry by its id, field for field the same as
+   the calendar list's, and answers `ScheduledClassDoesNotExistError`
+   once the entry is removed. (2026-12-12)
 
 ## Everywhere
 

@@ -9,6 +9,21 @@ follows [Semantic Versioning](https://semver.org/).
 The first release, planned as 0.1.0. Not yet published. Every method below
 was run against a real account in December 2026.
 
+### The command line (`spinstack-cli`, binary `spinstack`)
+
+In progress (ADR-0003). Not part of the library: a separate workspace
+member, so library users pull in none of its dependencies.
+
+- `auth login`, `auth status`, `auth logout`. A human logs in once; the
+  password is read from the terminal without echo or with
+  `--password-stdin`, never from an argument or the environment. On
+  macOS the tokens and the password are kept in the Keychain, for
+  unattended re-login; `--store encrypted` keeps the tokens in an
+  encrypted file (its key in a separate owner-only file) and no password.
+- Output is compact JSON when piped and a table at a terminal. Every
+  failure is one JSON object on stderr with a fixed exit code and, where
+  there is one, the next step.
+
 ### Logging in
 
 - `Authenticator`: unattended password login (Auth0's flow, driven

@@ -41,7 +41,7 @@ jobs:
         with:
           components: clippy
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-      - run: cargo clippy --locked --all-targets --all-features -- -D warnings
+      - run: cargo clippy --locked --workspace --all-targets --all-features -- -D warnings
 
   test:
     runs-on: ubuntu-latest
@@ -54,8 +54,8 @@ jobs:
       - uses: taiki-e/install-action@062d82859d20a0f57c83c675991076a8024f2d02 # v2.91.1
         with:
           tool: cargo-nextest
-      - run: cargo nextest run --locked --all-features --profile ci --no-tests=pass
-      - run: cargo test --locked --all-features --doc
+      - run: cargo nextest run --locked --workspace --all-features --profile ci --no-tests=pass
+      - run: cargo test --locked --workspace --all-features --doc
 
   docs:
     runs-on: ubuntu-latest
@@ -67,7 +67,7 @@ jobs:
           persist-credentials: false
       - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-      - run: cargo doc --locked --no-deps --all-features
+      - run: cargo doc --locked --workspace --no-deps --all-features
 
   features:
     # Every feature must build on its own, so no feature silently relies on another.
@@ -83,7 +83,7 @@ jobs:
           tool: cargo-hack
       # No --locked here: --no-dev-deps drops the dev-dependencies, which
       # changes the lockfile while it runs. cargo-hack restores both after.
-      - run: cargo hack check --each-feature --no-dev-deps
+      - run: cargo hack check --workspace --each-feature --no-dev-deps
 
   msrv:
     # Builds with the oldest Rust that Cargo.toml's `rust-version` promises.
@@ -98,7 +98,7 @@ jobs:
         with:
           toolchain: ${{ steps.msrv.outputs.version }}
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-      - run: cargo check --locked --all-features
+      - run: cargo check --locked --workspace --all-features
         env:
           # rust-toolchain.toml would otherwise override the MSRV toolchain.
           RUSTUP_TOOLCHAIN: ${{ steps.msrv.outputs.version }}

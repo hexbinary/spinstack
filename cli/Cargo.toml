@@ -1,0 +1,38 @@
+[package]
+name = "spinstack-cli"
+version = "0.1.0"
+description = "An agent-friendly command line for the Peloton API, built on spinstack"
+edition = "2024"
+rust-version = "1.89"
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/hexbinary/spinstack"
+keywords = ["peloton", "fitness", "cli", "cycling"]
+categories = ["command-line-utilities"]
+# Nothing reaches crates.io until a release is deliberate: docs/releasing.md.
+publish = false
+
+[[bin]]
+name = "spinstack"
+path = "src/main.rs"
+
+[dependencies]
+spinstack = { path = "..", features = ["encrypted-file", "keychain-macos"] }
+# Help, subcommands and the `schema` command come from one definition.
+# Default features off: no colour (an agent reads plain text), no
+# terminal-width wrapping (5 more crates).
+clap = { version = "4.6.10", default-features = false, features = ["std", "derive", "help", "usage", "error-context", "suggestions", "env"] }
+# Reads the password at `auth login` without echoing it.
+rpassword = "7.5.5"
+jiff = { version = "1.1.1", default-features = false, features = ["std", "serde"] }
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = "1.0.157"
+tokio = { version = "1.54.2", default-features = false, features = ["rt"] }
+zeroize = "1.9.2"
+
+[dev-dependencies]
+tempfile = "3.27.0"
+tokio = { version = "1.54.2", default-features = false, features = ["macros", "rt"] }
+wiremock = "0.6.5"
+
+[lints]
+workspace = true

@@ -1,3 +1,9 @@
+# The library is the root package; the command-line tool is a member
+# (ADR-0003 §1). Lints are shared below.
+[workspace]
+members = [".", "cli"]
+resolver = "3"
+
 [package]
 name = "spinstack"
 version = "0.1.0"
@@ -58,9 +64,13 @@ all-features = true
 # Platform stores (the macOS Keychain) only exist on their platform.
 targets = ["x86_64-unknown-linux-gnu", "aarch64-apple-darwin", "x86_64-pc-windows-msvc"]
 
-# Lints live here, not in source attributes, so one table governs the crate.
+[lints]
+workspace = true
+
+# Lints live here, not in source attributes, so one table governs every
+# crate in the workspace.
 # CI runs clippy with `-D warnings`: every warning below is an error there.
-[lints.rust]
+[workspace.lints.rust]
 unsafe_code = "forbid"
 missing_docs = "warn"
 missing_debug_implementations = "warn"
@@ -68,7 +78,7 @@ unreachable_pub = "warn"
 rust_2018_idioms = { level = "warn", priority = -1 }
 unused_qualifications = "warn"
 
-[lints.clippy]
+[workspace.lints.clippy]
 # The pedantic group, minus the few lints that are noise for an API client.
 pedantic = { level = "warn", priority = -1 }
 module_name_repetitions = "allow"

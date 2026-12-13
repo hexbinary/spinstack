@@ -103,6 +103,21 @@ token. The bar is high.
 | `aws-lc-rs` (optional, `encrypted-file`) | AES-256-GCM for `EncryptedFileStore` (ADR-0002 §4). Measured against RustCrypto's `chacha20poly1305` (+9 crates) and `aes-gcm` (+12): `aws-lc-rs` adds none, since rustls already builds it for TLS, and it is AWS's audited library. If reqwest ever stops using it, this feature would bring it in alone. | `aws-lc-sys` only |
 | `serde_path_to_error` | Decode errors name the failing field's path, never its value (ADR-0001 §8). | default |
 
+**The command line's direct dependencies** (`cli/`, ADR-0003; the library
+takes none of them)
+
+| Crate | Why | Features |
+|---|---|---|
+| `clap` | Arguments, subcommands and help from one definition, which the `schema` command will also be generated from (ADR-0003 §5). Measured: +7 crates with these features, +12 with its defaults (colour, terminal width). `bpaf` (+6) cannot describe its own commands as fully; `lexopt` (+1) would mean writing help and schema by hand. | `std`, `derive`, `help`, `usage`, `error-context`, `suggestions`, `env`; no colour, no wrapping |
+| `rpassword` | Reads the password at `auth login` without echoing it. +2 crates. | default |
+| `serde`, `serde_json`, `jiff`, `tokio`, `zeroize` | As in the library, already in the tree. | as the library |
+
+The settings file is JSON, not TOML as ADR-0003 expected: a TOML reader
+would add 6 crates for one small file the CLI writes itself.
+
+The CLI's tree is 117 crates: the library's 107 with every feature, plus
+10 (clap's 7, rpassword's 2, and the CLI itself).
+
 What the tree costs (December 2026, 107 crates in a normal build):
 
 - **TLS.** reqwest with rustls brings `aws-lc-rs` (the cryptography under

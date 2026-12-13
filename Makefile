@@ -12,14 +12,14 @@ fmt-check:
 	cargo fmt --all --check
 
 lint:
-	cargo clippy --all-targets --all-features -- -D warnings
+	cargo clippy --workspace --all-targets --all-features -- -D warnings
 
 test:
-	cargo nextest run --all-features --no-tests=pass
-	cargo test --all-features --doc
+	cargo nextest run --workspace --all-features --no-tests=pass
+	cargo test --workspace --all-features --doc
 
 doc:
-	RUSTDOCFLAGS="-D warnings" cargo doc --no-deps --all-features
+	RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps --all-features
 
 deny:
 	cargo deny check

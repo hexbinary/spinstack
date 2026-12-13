@@ -65,6 +65,15 @@ member, so library users pull in none of its dependencies.
   again rather than repeat the write.
 - Every failure is one JSON object on stderr with a fixed exit code and,
   where there is one, the next step.
+- Linux, tokens only (ADR-0003): the encrypted file is the default store,
+  in `$XDG_STATE_HOME/spinstack` (`~/.local/state` if unset), settings in
+  `$XDG_CONFIG_HOME`, the cache in `$XDG_CACHE_HOME`; base directories it
+  has to create are made `0700`, as the XDG spec asks. `--store keychain`
+  is refused before the password is read. Settings naming a Keychain (from
+  a Mac) mean not logged in on this machine (exit 3), not an input error,
+  and `auth logout` still works with them.
+- The cache's top directory is owner-only too, not only each account's
+  directory in it, so other users of the machine cannot list accounts.
 
 ### Logging in
 
@@ -155,5 +164,7 @@ member, so library users pull in none of its dependencies.
   ADR-0002 (secrets, unattended login, agents). `docs/gateway.md`
   records the gateway's observed behaviour with dates.
 - Live-check examples: `login`, `typed`, `shape`, `writes`, `probe`.
+- `make linux-check` and `make linux-shell`: `make check` and the CLI on
+  Linux in a container, podman or docker (`docs/linux.md`).
 - Release tooling ready, not used: release-plz, run by hand
   (`docs/releasing.md`).

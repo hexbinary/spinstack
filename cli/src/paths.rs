@@ -69,13 +69,19 @@ fn platform(home: &Path) -> Paths {
 }
 
 /// Creates `dir` and its parents, the last one readable only by the user.
+/// Parents it has to create (`~/.local/state`, say) are owner-only too, as
+/// the XDG Base Directory spec asks; existing ones are left as they are.
 pub(crate) fn private_dir(dir: &Path) -> io::Result<()> {
-    std::fs::create_dir_all(dir)?;
+    let mut builder = std::fs::DirBuilder::new();
+    builder.recursive(true);
     #[cfg(unix)]
     {
-        use std::os::unix::fs::PermissionsExt as _;
+        use std::os::unix::fs::{DirBuilderExt as _, PermissionsExt as _};
+        builder.mode(0o700).create(dir)?;
         std::fs::set_permissions(dir, std::fs::Permissions::from_mode(0o700))?;
     }
+    #[cfg(not(unix))]
+    builder.create(dir)?;
     Ok(())
 }
 

@@ -50,5 +50,7 @@ spinstack schedule add <ride id> --at 2026-12-14T07:00 --tz America/Toronto
   (`$XDG_CONFIG_HOME/spinstack` and `$XDG_STATE_HOME/spinstack`
   elsewhere), the cache in `~/Library/Caches/spinstack`
   (`$XDG_CACHE_HOME/spinstack`), or all under `$SPINSTACK_HOME` if set.
+- On Linux the tokens are kept in the encrypted file and the password is
+  never kept (ADR-0003: tokens only); see [docs/linux.md](../docs/linux.md).
 - Over ssh the macOS Keychain is locked; log in with `--store encrypted`
   there, or run from the desktop session.

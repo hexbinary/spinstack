@@ -25,7 +25,8 @@ pub(crate) enum Store {
     #[cfg(target_os = "macos")]
     Keychain(spinstack::store::KeychainStore),
     Encrypted(EncryptedFileStore),
-    /// The encrypted store's key does not exist yet: no tokens either.
+    /// No tokens can be here: the encrypted store's key does not exist
+    /// yet, or the settings name a Keychain this system does not have.
     Empty,
 }
 
@@ -40,11 +41,11 @@ impl Store {
                 &config.username,
                 &paths.state_dir,
             ))),
+            // Settings from a Mac (copied, or a shared SPINSTACK_HOME):
+            // this machine holds no tokens for them. `auth login` refuses
+            // the Keychain itself, before asking for the password.
             #[cfg(not(target_os = "macos"))]
-            StoreKind::Keychain => Err(CliError::invalid_input(
-                "--store",
-                "the Keychain exists only on macOS; use --store encrypted",
-            )),
+            StoreKind::Keychain => Ok(Self::Empty),
             StoreKind::Encrypted => match key(paths, create)? {
                 Some(key) => Ok(Self::Encrypted(EncryptedFileStore::new(
                     paths.state_dir.join("tokens.enc"),

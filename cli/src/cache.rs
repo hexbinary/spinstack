@@ -143,7 +143,12 @@ impl Cache {
             "cached_at": Timestamp::now().to_string(),
             "value": value,
         });
-        if paths::private_dir(&self.root).is_ok()
+        // The cache directory too, not only the account's: otherwise
+        // anyone on the machine can list the account directories, whose
+        // hashed names confirm a guessed username.
+        let cache_dir = self.root.parent().unwrap_or(&self.root);
+        if paths::private_dir(cache_dir).is_ok()
+            && paths::private_dir(&self.root).is_ok()
             && paths::write_private(&self.file(group, key), entry.to_string().as_bytes()).is_ok()
         {
             trim(&self.root);

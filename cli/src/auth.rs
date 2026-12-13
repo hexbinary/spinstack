@@ -63,6 +63,12 @@ async fn login(args: LoginArgs, paths: &Paths, out: &Output) -> Result<(), CliEr
         read_only: existing.as_ref().is_some_and(|c| c.read_only),
     };
 
+    if store_kind == StoreKind::Keychain && !cfg!(target_os = "macos") {
+        return Err(CliError::invalid_input(
+            "--store",
+            "the Keychain exists only on macOS; use --store encrypted",
+        ));
+    }
     // The store first: a locked Keychain fails here, before any request
     // to Peloton. Unreadable old tokens do not: this login replaces them.
     let store = Store::open(&config, paths, true)?;

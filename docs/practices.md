@@ -10,7 +10,7 @@ API-client conventions. Where they disagree, the reason for the pick is given.
 | Choice | Practice |
 |---|---|
 | Edition 2024 | rustls and jiff are on 2024; reqwest and octocrab are still on 2018/2021 only because they predate it. New crates start on the latest. |
-| `rust-version = "1.85"` | The MSRV. 1.85 is the first release with edition 2024, and axum, reqwest, octocrab and jiff all declare 1.85 today. Raising it is a minor-version change, noted in the changelog. |
+| `rust-version = "1.89"` | The MSRV. Started at 1.85 (the first release with edition 2024, and what axum, reqwest, octocrab and jiff declare); raised to 1.89 for `std::fs::File::lock` rather than add a crate (ADR-0001). Raising it is a minor-version change, noted in the changelog. |
 | `rust-toolchain.toml` = stable | Everyone developing gets the same channel and components. It is not the MSRV; the MSRV job overrides it with `RUSTUP_TOOLCHAIN`. |
 | `Cargo.lock` committed | Cargo's guidance since 2023, for libraries too: CI runs `--locked`, so a build is reproducible. Users of the crate are unaffected; the lockfile is not published. |
 | `MIT OR Apache-2.0` | The Rust ecosystem's convention (reqwest, serde, octocrab, tokio's family). Apache-2.0 adds a patent grant; MIT keeps it simple. |
@@ -107,13 +107,11 @@ to it. Options, as the surveyed crates do it:
   already use. The core then depends on `http`, `serde` and `serde_json` only,
   and is runtime-agnostic.
 
-**Proposed:** a sans-IO core plus an optional, default-on `reqwest` feature
-that provides a ready client. Users who already have an HTTP stack pay for
-none of it; everyone else gets a working client in one line. The login flow
-is the hardest part to keep sans-IO (it walks redirects and carries a CSRF
-cookie), so it is modelled as a sequence of steps the caller drives, with the
-`reqwest` feature driving it for them. To be settled in an ADR before the
-first HTTP code is written.
+**Decided (ADR-0001): reqwest, directly**, async, with `rustls`. The sans-IO
+design was considered and set aside: more design weight, and the login
+(redirects, a CSRF cookie) fits it badly. HTTP stays behind one internal
+module, so tests run against a mock server and the transport can be separated
+later if a user needs it.
 
 ## CI (`.github/workflows/ci.yml`)
 

@@ -99,6 +99,7 @@ token. The bar is high.
 | `sha2` | SHA-256 for the PKCE challenge. From RustCrypto, the standard pure-Rust implementation. | default |
 | `getrandom` | Random PKCE verifier, `state` and `nonce` from the OS. Used instead of `rand`, which ADR-0001 listed: we only need random bytes, and `getrandom` is what `rand` itself uses underneath, without the rest. | default |
 | `tracing` | Logs the names of fields the response types do not model, and the client's renewals and retries, at `debug` (ADR-0001 §8). Already in the tree via reqwest, so it adds no crate; costs nothing unless the application installs a subscriber. | `std` only (no `attributes`, which would add a proc-macro crate) |
+| `aws-lc-rs` (optional, `encrypted-file`) | AES-256-GCM for `EncryptedFileStore` (ADR-0002 §4). Measured against RustCrypto's `chacha20poly1305` (+9 crates) and `aes-gcm` (+12): `aws-lc-rs` adds none, since rustls already builds it for TLS, and it is AWS's audited library. If reqwest ever stops using it, this feature would bring it in alone. | `aws-lc-sys` only |
 | `serde_path_to_error` | Decode errors name the failing field's path, never its value (ADR-0001 §8). | default |
 
 What the tree costs (December 2026, 107 crates in a normal build):

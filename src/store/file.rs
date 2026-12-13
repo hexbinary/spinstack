@@ -57,7 +57,7 @@ const VERSION: u32 = 1;
 
 /// Runs blocking filesystem work on tokio's blocking thread pool, so it does
 /// not stall the async tasks sharing this thread.
-async fn blocking<T, F>(work: F) -> Result<T, StoreError>
+pub(super) async fn blocking<T, F>(work: F) -> Result<T, StoreError>
 where
     F: FnOnce() -> Result<T, StoreError> + Send + 'static,
     T: Send + 'static,
@@ -78,18 +78,7 @@ impl TokenStore for FileStore {
         Box::pin(async move {
             // Serialize here, borrowing the secrets; only the JSON bytes
             // cross to the blocking thread, and they are wiped when dropped.
-            let json = Zeroizing::new(
-                serde_json::to_vec_pretty(&Stored {
-                    version: VERSION,
-                    access_token: tokens.access_token.expose_secret(),
-                    refresh_token: tokens
-                        .refresh_token
-                        .as_ref()
-                        .map(secrecy::ExposeSecret::expose_secret),
-                    expires_at: tokens.expires_at,
-                })
-                .map_err(|_| StoreError::Corrupt)?,
-            );
+            let json = encode(tokens)?;
             blocking(move || write_atomically(&path, &json)).await
         })
     }
@@ -156,21 +145,47 @@ fn login_path(path: &Path) -> PathBuf {
     path.with_file_name(name)
 }
 
-fn read_tokens(path: &Path) -> Result<Option<TokenSet>, StoreError> {
-    let bytes = match fs::read(path) {
-        Ok(bytes) => Zeroizing::new(bytes),
-        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(None),
-        Err(e) => return Err(e.into()),
-    };
-    let stored: Stored<String> = serde_json::from_slice(&bytes).map_err(|_| StoreError::Corrupt)?;
+/// The token set as the JSON a token file holds, in a buffer wiped on drop.
+pub(super) fn encode(tokens: &TokenSet) -> Result<Zeroizing<Vec<u8>>, StoreError> {
+    serde_json::to_vec_pretty(&Stored {
+        version: VERSION,
+        access_token: tokens.access_token.expose_secret(),
+        refresh_token: tokens
+            .refresh_token
+            .as_ref()
+            .map(secrecy::ExposeSecret::expose_secret),
+        expires_at: tokens.expires_at,
+    })
+    .map(Zeroizing::new)
+    .map_err(|_| StoreError::Corrupt)
+}
+
+/// A token set from the JSON a token file holds.
+pub(super) fn decode(json: &[u8]) -> Result<TokenSet, StoreError> {
+    let stored: Stored<String> = serde_json::from_slice(json).map_err(|_| StoreError::Corrupt)?;
     if stored.version != VERSION {
         return Err(StoreError::Corrupt);
     }
-    Ok(Some(TokenSet {
+    Ok(TokenSet {
         access_token: SecretString::from(stored.access_token),
         refresh_token: stored.refresh_token.map(SecretString::from),
         expires_at: stored.expires_at,
-    }))
+    })
+}
+
+/// The file's bytes, wiped on drop, or `None` if there is no file.
+pub(super) fn read_if_present(path: &Path) -> Result<Option<Zeroizing<Vec<u8>>>, StoreError> {
+    match fs::read(path) {
+        Ok(bytes) => Ok(Some(Zeroizing::new(bytes))),
+        Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(None),
+        Err(e) => Err(e.into()),
+    }
+}
+
+fn read_tokens(path: &Path) -> Result<Option<TokenSet>, StoreError> {
+    read_if_present(path)?
+        .map(|bytes| decode(&bytes))
+        .transpose()
 }
 
 /// `<path>.lock`, next to the token file.
@@ -193,7 +208,7 @@ fn temp_path(path: &Path) -> PathBuf {
     path.with_file_name(name)
 }
 
-fn write_atomically(path: &Path, contents: &[u8]) -> Result<(), StoreError> {
+pub(super) fn write_atomically(path: &Path, contents: &[u8]) -> Result<(), StoreError> {
     let dir = path.parent().filter(|d| !d.as_os_str().is_empty());
     if let Some(dir) = dir {
         fs::create_dir_all(dir)?;

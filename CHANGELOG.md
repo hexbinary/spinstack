@@ -74,6 +74,10 @@ follows [Semantic Versioning](https://semver.org/).
   entry id), read back at the new time with the old entry gone. Its
   mutation was read from the gateway's validation errors
   (`examples/probe.rs`), not copied from another client.
+- `EncryptedFileStore` and `EncryptionKey` (feature `encrypted-file`,
+  ADR-0002 §4): the token file encrypted with AES-256-GCM under a key the
+  caller supplies, a fresh nonce on every save; a wrong key or a changed
+  file is `StoreError::Corrupt`. Adds no crate to the build.
 - Login cooldown (ADR-0002 §5): after an unattended login fails, the
   client returns `Error::LoginCoolingDown { until }` instead of trying
   again for an hour (`ClientBuilder::login_cooldown`; zero turns it off).

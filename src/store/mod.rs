@@ -12,9 +12,13 @@ use jiff::Timestamp;
 
 use crate::{StoreError, TokenSet};
 
+#[cfg(feature = "encrypted-file")]
+mod encrypted;
 mod file;
 mod memory;
 
+#[cfg(feature = "encrypted-file")]
+pub use encrypted::{EncryptedFileStore, EncryptionKey};
 pub use file::FileStore;
 pub use memory::MemoryStore;
 

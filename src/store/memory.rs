@@ -1,5 +1,7 @@
 use std::sync::{Arc, Mutex, PoisonError};
 
+use jiff::Timestamp;
+
 use super::{BoxFuture, StoreGuard, TokenStore};
 use crate::{StoreError, TokenSet};
 
@@ -9,6 +11,7 @@ use crate::{StoreError, TokenSet};
 #[derive(Debug, Clone, Default)]
 pub struct MemoryStore {
     tokens: Arc<Mutex<Option<TokenSet>>>,
+    failed_login: Arc<Mutex<Option<Timestamp>>>,
     lock: Arc<tokio::sync::Mutex<()>>,
 }
 
@@ -55,6 +58,22 @@ impl TokenStore for MemoryStore {
             Ok(StoreGuard::new(held))
         })
     }
+
+    fn failed_login(&self) -> BoxFuture<'_, Result<Option<Timestamp>, StoreError>> {
+        let at = *self
+            .failed_login
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        Box::pin(async move { Ok(at) })
+    }
+
+    fn set_failed_login(&self, at: Option<Timestamp>) -> BoxFuture<'_, Result<(), StoreError>> {
+        *self
+            .failed_login
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner) = at;
+        Box::pin(async { Ok(()) })
+    }
 }
 
 #[cfg(test)]
@@ -65,6 +84,16 @@ mod tests {
     use secrecy::{ExposeSecret as _, SecretString};
 
     use super::*;
+
+    #[tokio::test]
+    async fn the_failed_login_time_is_shared_by_clones() {
+        let store = MemoryStore::new();
+        let at = Timestamp::from_second(1_800_000_000).unwrap();
+        store.clone().set_failed_login(Some(at)).await.unwrap();
+        assert_eq!(store.failed_login().await.unwrap(), Some(at));
+        store.set_failed_login(None).await.unwrap();
+        assert_eq!(store.failed_login().await.unwrap(), None);
+    }
 
     fn tokens(access: &str) -> TokenSet {
         TokenSet {

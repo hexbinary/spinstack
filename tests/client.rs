@@ -642,3 +642,145 @@ async fn requests_rejected_together_share_one_refresh() {
     b.unwrap();
     assert_eq!(store.saves.load(Ordering::SeqCst), 1);
 }
+
+/// A login whose password Auth0 rejects; `/authorize` must be reached
+/// exactly `attempts` times.
+async fn mount_rejected_login(server: &MockServer, attempts: u64) {
+    Mock::given(method("GET"))
+        .and(path("/authorize"))
+        .respond_with(
+            ResponseTemplate::new(302)
+                .insert_header("location", "/login?state=auth0-state")
+                .insert_header("set-cookie", "_csrf=csrf-1; Path=/"),
+        )
+        .expect(attempts)
+        .mount(server)
+        .await;
+    Mock::given(method("GET"))
+        .and(path("/login"))
+        .respond_with(ResponseTemplate::new(200))
+        .mount(server)
+        .await;
+    Mock::given(method("POST"))
+        .and(path("/usernamepassword/login"))
+        .respond_with(ResponseTemplate::new(401))
+        .mount(server)
+        .await;
+}
+
+async fn mount_dead_refresh(server: &MockServer) {
+    Mock::given(method("POST"))
+        .and(path("/oauth/token"))
+        .and(body_string_contains("grant_type=refresh_token"))
+        .respond_with(ResponseTemplate::new(403))
+        .mount(server)
+        .await;
+}
+
+#[tokio::test]
+async fn a_rejected_unattended_login_pauses_further_attempts() {
+    let server = MockServer::start().await;
+    let store = TestStore::holding(expiring("access-1", "refresh-1"));
+    mount_dead_refresh(&server).await;
+    // One attempt only: the second call must not reach Auth0.
+    mount_rejected_login(&server, 1).await;
+    let calls = Arc::new(AtomicUsize::new(0));
+    let client = builder(&server, &store)
+        .password(password_source(&calls))
+        .build()
+        .unwrap();
+
+    let err = client.me().await.unwrap_err();
+    assert!(matches!(err, Error::LoginRejected), "{err:?}");
+
+    let err = client.me().await.unwrap_err();
+    let Error::LoginCoolingDown { until } = err else {
+        panic!("expected LoginCoolingDown, got {err:?}");
+    };
+    let wait = until.duration_since(Timestamp::now());
+    assert!(wait.as_mins() > 55 && wait.as_mins() <= 60, "{wait:?}");
+    // The password was not even fetched the second time.
+    assert_eq!(calls.load(Ordering::SeqCst), 1);
+}
+
+#[tokio::test]
+async fn the_cooldown_survives_a_new_process_through_the_file_store() {
+    let server = MockServer::start().await;
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("tokens.json");
+    let file = spinstack::store::FileStore::new(&path);
+    file.save(&expiring("access-1", "refresh-1")).await.unwrap();
+    mount_dead_refresh(&server).await;
+    mount_rejected_login(&server, 1).await;
+    let calls = Arc::new(AtomicUsize::new(0));
+    let unused = Arc::new(TestStore::default());
+    let client = |store| {
+        builder(&server, &unused)
+            .token_store(store)
+            .password(password_source(&calls))
+            .build()
+            .unwrap()
+    };
+
+    let err = client(spinstack::store::FileStore::new(&path))
+        .me()
+        .await
+        .unwrap_err();
+    assert!(matches!(err, Error::LoginRejected), "{err:?}");
+
+    // A fresh client, as a cron job's next run would be.
+    let err = client(spinstack::store::FileStore::new(&path))
+        .me()
+        .await
+        .unwrap_err();
+    assert!(matches!(err, Error::LoginCoolingDown { .. }), "{err:?}");
+    // No secret in the cooldown file.
+    let saved = std::fs::read_to_string(dir.path().join("tokens.json.login")).unwrap();
+    assert!(saved.contains("failed_login_at"), "{saved}");
+    assert!(!saved.contains("synthetic-password"));
+}
+
+#[tokio::test]
+async fn an_expired_cooldown_allows_a_login_and_success_clears_it() {
+    let server = MockServer::start().await;
+    let store = spinstack::store::MemoryStore::with_tokens(expiring("access-1", "refresh-1"));
+    let two_hours_ago = Timestamp::now()
+        .checked_sub(SignedDuration::from_hours(2))
+        .unwrap();
+    store.set_failed_login(Some(two_hours_ago)).await.unwrap();
+    mount_dead_refresh(&server).await;
+    mount_login(&server).await;
+    me_with("access-login")
+        .respond_with(ResponseTemplate::new(200).set_body_json(me_body()))
+        .mount(&server)
+        .await;
+    let calls = Arc::new(AtomicUsize::new(0));
+    let unused = Arc::new(TestStore::default());
+    let client = builder(&server, &unused)
+        .token_store(store.clone())
+        .password(password_source(&calls))
+        .build()
+        .unwrap();
+
+    client.me().await.unwrap();
+    assert_eq!(store.failed_login().await.unwrap(), None);
+}
+
+#[tokio::test]
+async fn a_zero_cooldown_turns_it_off() {
+    let server = MockServer::start().await;
+    let store = TestStore::holding(expiring("access-1", "refresh-1"));
+    mount_dead_refresh(&server).await;
+    mount_rejected_login(&server, 2).await;
+    let calls = Arc::new(AtomicUsize::new(0));
+    let client = builder(&server, &store)
+        .password(password_source(&calls))
+        .login_cooldown(Duration::ZERO)
+        .build()
+        .unwrap();
+
+    for _ in 0..2 {
+        let err = client.me().await.unwrap_err();
+        assert!(matches!(err, Error::LoginRejected), "{err:?}");
+    }
+}

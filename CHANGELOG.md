@@ -74,6 +74,12 @@ follows [Semantic Versioning](https://semver.org/).
   entry id), read back at the new time with the old entry gone. Its
   mutation was read from the gateway's validation errors
   (`examples/probe.rs`), not copied from another client.
+- Login cooldown (ADR-0002 §5): after an unattended login fails, the
+  client returns `Error::LoginCoolingDown { until }` instead of trying
+  again for an hour (`ClientBuilder::login_cooldown`; zero turns it off).
+  `TokenStore` gains `failed_login` and `set_failed_login`, with defaults
+  that keep nothing; `FileStore` keeps the time in `<name>.login`,
+  `MemoryStore` in memory.
 - `Client::requests_made`: API and gateway requests sent, retries
   included.
 - `docs/gateway.md`: the gateway's behaviour as observed on a real

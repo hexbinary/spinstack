@@ -111,6 +111,49 @@ impl TokenStore for FileStore {
             Ok(StoreGuard::new(file))
         }))
     }
+
+    fn failed_login(&self) -> BoxFuture<'_, Result<Option<Timestamp>, StoreError>> {
+        let path = login_path(&self.path);
+        Box::pin(blocking(move || {
+            let bytes = match fs::read(&path) {
+                Ok(bytes) => bytes,
+                Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(None),
+                Err(e) => return Err(e.into()),
+            };
+            let state: LoginState =
+                serde_json::from_slice(&bytes).map_err(|_| StoreError::Corrupt)?;
+            Ok(state.failed_login_at)
+        }))
+    }
+
+    fn set_failed_login(&self, at: Option<Timestamp>) -> BoxFuture<'_, Result<(), StoreError>> {
+        let path = login_path(&self.path);
+        Box::pin(blocking(move || {
+            if at.is_none() {
+                return match fs::remove_file(&path) {
+                    Err(e) if e.kind() != io::ErrorKind::NotFound => Err(e.into()),
+                    _ => Ok(()),
+                };
+            }
+            let json = serde_json::to_vec(&LoginState {
+                failed_login_at: at,
+            })
+            .map_err(|_| StoreError::Corrupt)?;
+            write_atomically(&path, &json)
+        }))
+    }
+}
+
+/// `<path>.login`: when an unattended login last failed. Holds no secret.
+#[derive(Serialize, Deserialize)]
+struct LoginState {
+    failed_login_at: Option<Timestamp>,
+}
+
+fn login_path(path: &Path) -> PathBuf {
+    let mut name = path.file_name().unwrap_or_default().to_os_string();
+    name.push(".login");
+    path.with_file_name(name)
 }
 
 fn read_tokens(path: &Path) -> Result<Option<TokenSet>, StoreError> {
@@ -252,6 +295,36 @@ mod tests {
             let err = store.load().await.unwrap_err();
             assert!(matches!(err, StoreError::Corrupt), "{err:?}");
         }
+    }
+
+    #[tokio::test]
+    async fn the_failed_login_time_round_trips_and_clears() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = FileStore::new(dir.path().join("tokens.json"));
+        assert_eq!(store.failed_login().await.unwrap(), None);
+
+        let at = Timestamp::from_second(1_800_000_000).unwrap();
+        store.set_failed_login(Some(at)).await.unwrap();
+        assert_eq!(store.failed_login().await.unwrap(), Some(at));
+        // Kept apart from the tokens, which are untouched.
+        assert!(store.load().await.unwrap().is_none());
+
+        store.set_failed_login(None).await.unwrap();
+        assert_eq!(store.failed_login().await.unwrap(), None);
+        assert!(!dir.path().join("tokens.json.login").exists());
+        // Clearing what is not there is fine.
+        store.set_failed_login(None).await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn an_unreadable_failed_login_file_is_corrupt() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = FileStore::new(dir.path().join("tokens.json"));
+        fs::write(dir.path().join("tokens.json.login"), "not json").unwrap();
+        assert!(matches!(
+            store.failed_login().await,
+            Err(StoreError::Corrupt)
+        ));
     }
 
     #[tokio::test]

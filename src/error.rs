@@ -23,6 +23,17 @@ pub enum Error {
     #[error("login rejected by Peloton")]
     LoginRejected,
 
+    /// An unattended login failed recently, so the client will not try
+    /// another until `until` (ADR-0002 §5): repeated failures can lock the
+    /// account. Fix the stored password, then wait, or log in explicitly
+    /// with [`Authenticator::login_with_password`](crate::auth::Authenticator::login_with_password),
+    /// which this does not block.
+    #[error("unattended login paused after a failed attempt, until {until}")]
+    LoginCoolingDown {
+        /// When the client will try again.
+        until: jiff::Timestamp,
+    },
+
     /// A step of the login did not look the way spinstack expects: Peloton
     /// has probably changed its login flow.
     #[error("login flow changed at step: {step}")]

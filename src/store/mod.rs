@@ -8,6 +8,8 @@ use std::fmt;
 use std::future::Future;
 use std::pin::Pin;
 
+use jiff::Timestamp;
+
 use crate::{StoreError, TokenSet};
 
 mod file;
@@ -48,6 +50,25 @@ pub trait TokenStore: Send + Sync {
     /// to saving the result, so two processes sharing a store never both
     /// spend the same one-time refresh token.
     fn lock(&self) -> BoxFuture<'_, Result<StoreGuard, StoreError>>;
+
+    /// When an unattended login last failed, if none has succeeded since
+    /// (ADR-0002 §5). The client refuses further unattended logins until a
+    /// cooldown passes, so a job retrying every few minutes cannot get the
+    /// account locked.
+    ///
+    /// The default keeps nothing. The client also remembers failures in
+    /// memory, so the cooldown still holds within one process; a store
+    /// that keeps it makes it hold across runs too, as a cron job needs.
+    fn failed_login(&self) -> BoxFuture<'_, Result<Option<Timestamp>, StoreError>> {
+        Box::pin(async { Ok(None) })
+    }
+
+    /// Records when an unattended login failed, or clears it with `None`
+    /// after one succeeds. The default keeps nothing.
+    fn set_failed_login(&self, at: Option<Timestamp>) -> BoxFuture<'_, Result<(), StoreError>> {
+        let _ = at;
+        Box::pin(async { Ok(()) })
+    }
 }
 
 /// Proof that a store's lock is held. Dropping it releases the lock.

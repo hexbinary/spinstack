@@ -50,6 +50,7 @@ const DEFAULT_PACE: Duration = Duration::from_millis(500);
 const DEFAULT_RETRY_WAIT: Duration = Duration::from_secs(60);
 const DEFAULT_MAX_RETRY_WAIT: Duration = Duration::from_secs(120);
 const DEFAULT_REFRESH_MARGIN: Duration = Duration::from_secs(300);
+const DEFAULT_LOGIN_COOLDOWN: Duration = Duration::from_secs(3600);
 
 /// A logged-in client for Peloton's API.
 ///
@@ -85,6 +86,9 @@ pub(crate) struct Inner {
     retry_wait: Duration,
     max_retry_wait: Duration,
     refresh_margin: Duration,
+    login_cooldown: Duration,
+    /// When an unattended login last failed, as this process saw it.
+    failed_login: std::sync::Mutex<Option<jiff::Timestamp>>,
     pub(crate) user_id: OnceCell<UserId>,
 }
 
@@ -104,6 +108,7 @@ impl Client {
             retry_wait: DEFAULT_RETRY_WAIT,
             max_retry_wait: DEFAULT_MAX_RETRY_WAIT,
             refresh_margin: DEFAULT_REFRESH_MARGIN,
+            login_cooldown: DEFAULT_LOGIN_COOLDOWN,
         }
     }
 
@@ -149,6 +154,7 @@ pub struct ClientBuilder {
     retry_wait: Duration,
     max_retry_wait: Duration,
     refresh_margin: Duration,
+    login_cooldown: Duration,
 }
 
 impl ClientBuilder {
@@ -227,6 +233,15 @@ impl ClientBuilder {
         self
     }
 
+    /// After an unattended login fails, how long the client waits before
+    /// trying another (ADR-0002 §5). Default one hour; zero turns the
+    /// cooldown off.
+    #[must_use]
+    pub fn login_cooldown(mut self, cooldown: Duration) -> Self {
+        self.login_cooldown = cooldown;
+        self
+    }
+
     /// Builds the client. Nothing is requested yet: tokens are loaded on
     /// the first API call.
     ///
@@ -265,6 +280,8 @@ impl ClientBuilder {
                 retry_wait: self.retry_wait,
                 max_retry_wait: self.max_retry_wait,
                 refresh_margin: self.refresh_margin,
+                login_cooldown: self.login_cooldown,
+                failed_login: std::sync::Mutex::new(None),
                 user_id: OnceCell::new(),
             }),
         })

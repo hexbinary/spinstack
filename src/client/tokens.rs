@@ -1,7 +1,9 @@
 //! The token lifecycle (ADR-0001 §4): load on first use, refresh before
 //! expiry, save before use, log in again when a password source allows.
 
-use jiff::Timestamp;
+use std::sync::PoisonError;
+
+use jiff::{SignedDuration, Timestamp};
 use secrecy::{ExposeSecret as _, SecretString};
 
 use super::Client;
@@ -84,17 +86,58 @@ impl Client {
         Ok(fresh)
     }
 
-    /// Logs in with the password source, if there is one.
+    /// Logs in with the password source, if there is one, unless an
+    /// unattended login failed within the cooldown (ADR-0002 §5).
     async fn log_in(&self) -> Result<TokenSet, Error> {
-        let Some(source) = &self.inner.password else {
+        let inner = &self.inner;
+        let Some(source) = &inner.password else {
             return Err(Error::LoginRequired);
         };
+        let remembered = *inner
+            .failed_login
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        let last_failure = remembered.max(inner.store.failed_login().await?);
+        if let Some(failed) = last_failure
+            && !inner.login_cooldown.is_zero()
+        {
+            let until = SignedDuration::try_from(inner.login_cooldown)
+                .ok()
+                .and_then(|cooldown| failed.checked_add(cooldown).ok())
+                .unwrap_or(Timestamp::MAX);
+            if Timestamp::now() < until {
+                return Err(Error::LoginCoolingDown { until });
+            }
+        }
+
         tracing::debug!("refresh token unusable; logging in with the password source");
         let password = source.password()?;
-        self.inner
+        let result = inner
             .auth
             .login_with_password(source.username(), &password)
-            .await
+            .await;
+        match &result {
+            Ok(_) if last_failure.is_some() => self.record_login_failure(None).await,
+            Err(Error::LoginRejected | Error::LoginFlowChanged { .. }) => {
+                self.record_login_failure(Some(Timestamp::now())).await;
+            }
+            _ => {}
+        }
+        result
+    }
+
+    /// Remembers (or clears) a failed unattended login, in memory and in
+    /// the store. A store that cannot save it is logged, not fatal: the
+    /// in-memory copy still holds the cooldown for this process.
+    async fn record_login_failure(&self, at: Option<Timestamp>) {
+        *self
+            .inner
+            .failed_login
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner) = at;
+        if let Err(err) = self.inner.store.set_failed_login(at).await {
+            tracing::debug!(error = %err, "could not save the login cooldown");
+        }
     }
 }
 

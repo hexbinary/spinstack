@@ -7,11 +7,15 @@
 
 mod args;
 mod auth;
+mod catalog;
 mod config;
 mod fail;
 mod output;
 mod paths;
+mod read;
+mod schema;
 mod session;
+mod view;
 
 use std::process::ExitCode;
 
@@ -24,7 +28,11 @@ fn main() -> ExitCode {
         Ok(cli) => cli,
         Err(err) => return fail::from_clap(&err),
     };
-    let out = output::Output::new(cli.global.format);
+    let fields = match view::Fields::parse(cli.global.fields.as_deref()) {
+        Ok(fields) => fields,
+        Err(err) => return err.report(),
+    };
+    let out = output::Output::new(cli.global.format, fields);
     let runtime = match tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()
@@ -39,8 +47,28 @@ fn main() -> ExitCode {
 }
 
 async fn run(command: args::Command, out: &output::Output) -> Result<(), CliError> {
+    use args::Command;
+    if let Command::Schema = command {
+        out.object(&schema::document());
+        return Ok(());
+    }
     let paths = paths::Paths::resolve()?;
+    if let Command::Auth { command } = command {
+        return auth::run(command, &paths, out).await;
+    }
+    let config = config::Config::load(&paths)?
+        .ok_or_else(|| CliError::login_required("not logged in on this machine"))?;
+    let client = session::client(&config, &paths)?;
     match command {
-        args::Command::Auth { command } => auth::run(command, &paths, out).await,
+        Command::Me => read::me(&client, out).await,
+        Command::Overview => read::overview(&client, out).await,
+        Command::Achievements(paging) => read::achievements(&client, &paging, out).await,
+        Command::Workouts { command } => read::workouts(&client, command, out).await,
+        Command::Classes { command } => read::classes(&client, command, out).await,
+        Command::Instructors { command } => read::instructors(&client, command, out).await,
+        Command::Library => read::library(&client, out).await,
+        Command::Stack { command } => read::stack(&client, command, out).await,
+        Command::Schedule { command } => read::schedule(&client, command, out).await,
+        Command::Auth { .. } | Command::Schema => Ok(()),
     }
 }

@@ -1,7 +1,7 @@
 //! A workout's performance graph: its metrics sampled over time, totals,
 //! averages, the class's segments and its targets.
 
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 
 use crate::Error;
 use crate::client::Client;
@@ -14,7 +14,7 @@ use crate::unmodelled::Unmodelled;
 /// Each [`Metric`]'s `values` line up with
 /// [`seconds_since_pedaling_start`](Self::seconds_since_pedaling_start):
 /// sample `i` was taken that many seconds into the class.
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Deserialize, Serialize)]
 #[non_exhaustive]
 pub struct PerformanceGraph {
     /// The workout's length in seconds.
@@ -33,14 +33,14 @@ pub struct PerformanceGraph {
     #[serde(default)]
     pub average_summaries: Vec<Summary>,
     /// The class's segments (warm-up, main set, cool-down, ...).
-    #[serde(default, rename = "segment_list")]
+    #[serde(default, rename(deserialize = "segment_list"))]
     pub segments: Vec<Segment>,
     /// The class's targets (cadence and resistance ranges, power zones),
     /// for classes that set them.
     pub target_metrics_performance_data: Option<TargetMetricsData>,
     /// Fields spinstack does not model (splits, muscle groups, heart-rate
     /// zone durations, location data, ...).
-    #[serde(flatten)]
+    #[serde(flatten, skip_serializing)]
     pub extra: Unmodelled,
 }
 
@@ -53,7 +53,7 @@ impl PerformanceGraph {
 }
 
 /// One metric sampled over the workout.
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Deserialize, Serialize)]
 #[non_exhaustive]
 pub struct Metric {
     /// Its identifier, e.g. `output`, `heart_rate`.
@@ -72,12 +72,12 @@ pub struct Metric {
     pub values: Vec<Option<f64>>,
     /// Fields spinstack does not model (heart-rate zones, alternatives
     /// such as pace for speed, ...).
-    #[serde(flatten)]
+    #[serde(flatten, skip_serializing)]
     pub extra: Unmodelled,
 }
 
 /// A total or an average over the workout.
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Deserialize, Serialize)]
 #[non_exhaustive]
 pub struct Summary {
     /// Its identifier, e.g. `total_output`, `avg_cadence`.
@@ -89,12 +89,12 @@ pub struct Summary {
     /// The value, in `display_unit`.
     pub value: Option<f64>,
     /// Fields spinstack does not model.
-    #[serde(flatten)]
+    #[serde(flatten, skip_serializing)]
     pub extra: Unmodelled,
 }
 
 /// A part of the class, such as the warm-up.
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Deserialize, Serialize)]
 #[non_exhaustive]
 pub struct Segment {
     /// Its name, e.g. `Warm Up`.
@@ -106,24 +106,24 @@ pub struct Segment {
     /// Its planned intensity, in METs.
     pub intensity_in_mets: Option<f64>,
     /// Fields spinstack does not model.
-    #[serde(flatten)]
+    #[serde(flatten, skip_serializing)]
     pub extra: Unmodelled,
 }
 
 /// The targets a class sets, and how long the member spent in them.
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Deserialize, Serialize)]
 #[non_exhaustive]
 pub struct TargetMetricsData {
     /// The targets, one entry per stretch of the class.
     #[serde(default)]
     pub target_metrics: Vec<Target>,
     /// Fields spinstack does not model (time in each target, ...).
-    #[serde(flatten)]
+    #[serde(flatten, skip_serializing)]
     pub extra: Unmodelled,
 }
 
 /// The target ranges for one stretch of the class.
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Deserialize, Serialize)]
 #[non_exhaustive]
 pub struct Target {
     /// Where the stretch begins and ends.
@@ -134,12 +134,12 @@ pub struct Target {
     #[serde(default)]
     pub metrics: Vec<TargetRange>,
     /// Fields spinstack does not model.
-    #[serde(flatten)]
+    #[serde(flatten, skip_serializing)]
     pub extra: Unmodelled,
 }
 
 /// Where a stretch of the class begins and ends, in seconds from its start.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 #[non_exhaustive]
 pub struct Offsets {
     /// Its first second.
@@ -149,7 +149,7 @@ pub struct Offsets {
 }
 
 /// A target range for one metric.
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Deserialize, Serialize)]
 #[non_exhaustive]
 pub struct TargetRange {
     /// The metric, e.g. `cadence`, `resistance`, `power_zone`.

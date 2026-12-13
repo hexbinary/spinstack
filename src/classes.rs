@@ -7,7 +7,7 @@
 use std::time::Duration;
 
 use jiff::Timestamp;
-use serde::{Deserialize, Deserializer};
+use serde::{Deserialize, Deserializer, Serialize};
 
 use crate::Error;
 use crate::client::Client;
@@ -21,7 +21,7 @@ use crate::unmodelled::Unmodelled;
 ///
 /// Workouts without a class, such as a free ride, point at a placeholder
 /// class.
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Deserialize, Serialize)]
 #[non_exhaustive]
 pub struct Ride {
     /// The class's id.
@@ -54,7 +54,7 @@ pub struct Ride {
     /// The tokens that name this class to the Stack and the schedule.
     pub join_tokens: Option<JoinTokens>,
     /// Fields spinstack does not model.
-    #[serde(flatten)]
+    #[serde(flatten, skip_serializing)]
     pub extra: Unmodelled,
 }
 
@@ -76,18 +76,18 @@ impl Ride {
 }
 
 /// The tokens Peloton attaches to a class.
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Deserialize, Serialize)]
 #[non_exhaustive]
 pub struct JoinTokens {
     /// The on-demand join token, as Peloton sent it.
     pub on_demand: Option<String>,
     /// Fields spinstack does not model.
-    #[serde(flatten)]
+    #[serde(flatten, skip_serializing)]
     pub extra: Unmodelled,
 }
 
 /// A Peloton instructor.
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Deserialize, Serialize)]
 #[non_exhaustive]
 pub struct Instructor {
     /// The instructor's id.
@@ -98,7 +98,7 @@ pub struct Instructor {
     #[serde(default)]
     pub fitness_disciplines: Vec<String>,
     /// Fields spinstack does not model.
-    #[serde(flatten)]
+    #[serde(flatten, skip_serializing)]
     pub extra: Unmodelled,
 }
 
@@ -235,11 +235,11 @@ impl ClassQuery {
 }
 
 /// One page of a class search.
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Deserialize, Serialize)]
 #[non_exhaustive]
 pub struct ClassPage {
     /// The classes on this page.
-    #[serde(rename = "data")]
+    #[serde(rename(deserialize = "data"))]
     pub rides: Vec<Ride>,
     /// The instructors of the classes on this page.
     #[serde(default)]
@@ -264,12 +264,12 @@ pub struct ClassPage {
     #[serde(default)]
     pub fitness_disciplines: Vec<Discipline>,
     /// Fields spinstack does not model.
-    #[serde(flatten)]
+    #[serde(flatten, skip_serializing)]
     pub extra: Unmodelled,
 }
 
 /// A browse category of the class library.
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Deserialize, Serialize)]
 #[non_exhaustive]
 pub struct BrowseCategory {
     /// Its id.
@@ -281,12 +281,12 @@ pub struct BrowseCategory {
     /// Its position in Peloton's menus.
     pub list_order: Option<i64>,
     /// Fields spinstack does not model.
-    #[serde(flatten)]
+    #[serde(flatten, skip_serializing)]
     pub extra: Unmodelled,
 }
 
 /// A fitness discipline.
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Deserialize, Serialize)]
 #[non_exhaustive]
 pub struct Discipline {
     /// Its id, e.g. `cycling`.
@@ -294,7 +294,7 @@ pub struct Discipline {
     /// Its name as displayed.
     pub name: Option<String>,
     /// Fields spinstack does not model.
-    #[serde(flatten)]
+    #[serde(flatten, skip_serializing)]
     pub extra: Unmodelled,
 }
 
@@ -310,7 +310,7 @@ impl ClassPage {
 }
 
 /// A class in full, from `/api/ride/{id}/details`.
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Deserialize, Serialize)]
 #[non_exhaustive]
 pub struct ClassDetails {
     /// The class, with its instructor.
@@ -330,12 +330,12 @@ pub struct ClassDetails {
     pub target_metrics_data: Option<TargetMetricsData>,
     /// Fields spinstack does not model (segments and movements, related
     /// classes, averages, the playlist, ...).
-    #[serde(flatten)]
+    #[serde(flatten, skip_serializing)]
     pub extra: Unmodelled,
 }
 
 /// A class type: a kind of class within a discipline.
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Deserialize, Serialize)]
 #[non_exhaustive]
 pub struct ClassType {
     /// Its id, as [`ClassQuery::class_type`] takes it.
@@ -347,12 +347,12 @@ pub struct ClassType {
     /// Whether Peloton still uses it.
     pub is_active: Option<bool>,
     /// Fields spinstack does not model.
-    #[serde(flatten)]
+    #[serde(flatten, skip_serializing)]
     pub extra: Unmodelled,
 }
 
 /// The instructor's call for one stretch of a class.
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Deserialize, Serialize)]
 #[non_exhaustive]
 pub struct InstructorCue {
     /// Where the stretch begins and ends.
@@ -362,12 +362,12 @@ pub struct InstructorCue {
     /// The resistance range called, in percent.
     pub resistance_range: Option<CueRange>,
     /// Fields spinstack does not model.
-    #[serde(flatten)]
+    #[serde(flatten, skip_serializing)]
     pub extra: Unmodelled,
 }
 
 /// A range the instructor calls.
-#[derive(Debug, Clone, Copy, PartialEq, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Deserialize, Serialize)]
 #[non_exhaustive]
 pub struct CueRange {
     /// The bottom of the range.
@@ -377,7 +377,7 @@ pub struct CueRange {
 }
 
 /// The filters and sorts the library offers for a discipline.
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Deserialize, Serialize)]
 #[non_exhaustive]
 pub struct ClassFilters {
     /// The filters, e.g. instructor, class type, length.
@@ -387,12 +387,12 @@ pub struct ClassFilters {
     #[serde(default)]
     pub sorts: Vec<SortOption>,
     /// Fields spinstack does not model.
-    #[serde(flatten)]
+    #[serde(flatten, skip_serializing)]
     pub extra: Unmodelled,
 }
 
 /// One filter and the values it takes.
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Deserialize, Serialize)]
 #[non_exhaustive]
 pub struct Filter {
     /// Its query parameter, e.g. `instructor_id`, `class_type_id`.
@@ -400,18 +400,18 @@ pub struct Filter {
     /// Its name as displayed.
     pub display_name: Option<String>,
     /// Peloton's kind of filter control.
-    #[serde(rename = "type")]
+    #[serde(rename(deserialize = "type"))]
     pub kind: Option<String>,
     /// The values it takes.
     #[serde(default)]
     pub values: Vec<FilterValue>,
     /// Fields spinstack does not model.
-    #[serde(flatten)]
+    #[serde(flatten, skip_serializing)]
     pub extra: Unmodelled,
 }
 
 /// A value a filter takes.
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Deserialize, Serialize)]
 #[non_exhaustive]
 pub struct FilterValue {
     /// The value to send, as text (numbers included).
@@ -420,12 +420,12 @@ pub struct FilterValue {
     /// Its name as displayed.
     pub display_name: Option<String>,
     /// Fields spinstack does not model.
-    #[serde(flatten)]
+    #[serde(flatten, skip_serializing)]
     pub extra: Unmodelled,
 }
 
 /// An order a search can take.
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Deserialize, Serialize)]
 #[non_exhaustive]
 pub struct SortOption {
     /// Its identifier.
@@ -435,12 +435,12 @@ pub struct SortOption {
     /// The sort parameter and direction it stands for.
     pub value: Option<SortValue>,
     /// Fields spinstack does not model.
-    #[serde(flatten)]
+    #[serde(flatten, skip_serializing)]
     pub extra: Unmodelled,
 }
 
 /// The parameters behind a [`SortOption`].
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
 #[non_exhaustive]
 pub struct SortValue {
     /// The `sort_by` value.
@@ -452,7 +452,7 @@ pub struct SortValue {
 /// The library's vocabulary, from `/api/ride/metadata_mappings`: every
 /// class type, piece of equipment, difficulty level and so on, with ids
 /// and display names. Includes instructors who no longer teach.
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Deserialize, Serialize)]
 #[non_exhaustive]
 pub struct LibraryMetadata {
     /// Every class type.
@@ -480,12 +480,12 @@ pub struct LibraryMetadata {
     #[serde(default)]
     pub device_type_display_names: Vec<Label>,
     /// Fields spinstack does not model.
-    #[serde(flatten)]
+    #[serde(flatten, skip_serializing)]
     pub extra: Unmodelled,
 }
 
 /// A piece of equipment.
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Deserialize, Serialize)]
 #[non_exhaustive]
 pub struct Equipment {
     /// Its id.
@@ -495,13 +495,13 @@ pub struct Equipment {
     /// Its name as displayed.
     pub name: Option<String>,
     /// Fields spinstack does not model.
-    #[serde(flatten)]
+    #[serde(flatten, skip_serializing)]
     pub extra: Unmodelled,
 }
 
 /// A value and its display name. Peloton keys these lists differently
 /// (`id`, `slug`, `locale`, `device_type`); `key` is whichever it sent.
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Deserialize, Serialize)]
 #[non_exhaustive]
 pub struct Label {
     /// The value, e.g. `beginner`, `en-US`, `home_bike_v1`.
@@ -510,7 +510,7 @@ pub struct Label {
     /// Its name as displayed.
     pub display_name: Option<String>,
     /// Fields spinstack does not model.
-    #[serde(flatten)]
+    #[serde(flatten, skip_serializing)]
     pub extra: Unmodelled,
 }
 

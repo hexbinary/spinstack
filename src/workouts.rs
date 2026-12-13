@@ -5,7 +5,7 @@
 //! kept in each type's `extra` (ADR-0001 §8).
 
 use jiff::Timestamp;
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
 use crate::Error;
@@ -21,11 +21,11 @@ use crate::unmodelled::Unmodelled;
 const JOINS: (&str, &str) = ("joins", "ride,ride.instructor");
 
 /// One page of the member's workouts, newest first.
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Deserialize, Serialize)]
 #[non_exhaustive]
 pub struct WorkoutPage {
     /// The workouts on this page.
-    #[serde(rename = "data")]
+    #[serde(rename(deserialize = "data"))]
     pub workouts: Vec<Workout>,
     /// This page's number, from 0.
     pub page: Option<u32>,
@@ -38,12 +38,12 @@ pub struct WorkoutPage {
     pub show_next: bool,
     /// Fields spinstack does not model (per-month counts, heart-rate zone
     /// totals, ...).
-    #[serde(flatten)]
+    #[serde(flatten, skip_serializing)]
     pub extra: Unmodelled,
 }
 
 /// A workout: one session of the member's, with its totals.
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Deserialize, Serialize)]
 #[non_exhaustive]
 pub struct Workout {
     /// The workout's id.
@@ -73,7 +73,7 @@ pub struct Workout {
     /// The class the workout followed, when requested with the workout.
     pub ride: Option<Ride>,
     /// Fields spinstack does not model.
-    #[serde(flatten)]
+    #[serde(flatten, skip_serializing)]
     pub extra: Unmodelled,
 }
 

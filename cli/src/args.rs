@@ -3,6 +3,8 @@
 //! §5), so help and schema cannot disagree.
 
 use clap::{Args, Parser, Subcommand, ValueEnum};
+use spinstack::Timestamp;
+use spinstack::ids::{ClassToken, RideId, WorkoutId};
 
 use crate::config::StoreKind;
 
@@ -21,8 +23,11 @@ use crate::config::StoreKind;
         then every command runs unattended.\n\n\
         Not affiliated with Peloton Interactive, Inc.",
     after_help = "Examples:\n  \
-        spinstack auth login --username you@example.com\n  \
-        spinstack auth status\n\n\
+        spinstack auth status\n  \
+        spinstack workouts list --limit 5\n  \
+        spinstack workouts list --fields id,start_time,ride.title\n  \
+        spinstack classes search --discipline cycling --duration 30 --instructor \"Name\"\n  \
+        spinstack schema   # every command, flag and field, as JSON\n\n\
         `spinstack <command> --help` describes each command.",
     disable_help_subcommand = true
 )]
@@ -40,6 +45,43 @@ pub(crate) struct Global {
     /// when it is.
     #[arg(long, global = true, value_enum, value_name = "FORMAT")]
     pub(crate) format: Option<Format>,
+
+    /// Fields to print, comma-separated; dotted paths reach inside
+    /// (`ride.title`), and apply to each element of a list
+    /// (`segments.name`). `all` prints every field. Default: a short set
+    /// per command, listed by `spinstack schema`. An unknown name is an
+    /// error listing the valid ones.
+    #[arg(long, global = true, value_name = "FIELDS")]
+    pub(crate) fields: Option<String>,
+}
+
+/// Paging for list commands.
+#[derive(Debug, Clone, Args)]
+pub(crate) struct Paging {
+    /// Items per page.
+    #[arg(long, default_value_t = 10, value_parser = clap::value_parser!(u32).range(1..=100))]
+    pub(crate) limit: u32,
+
+    /// Which page, from 0. A list that has more says which flags fetch
+    /// the next page (`"next"` in JSON).
+    #[arg(long, default_value_t = 0)]
+    pub(crate) page: u32,
+
+    /// Every item, every page (ignores --limit and --page).
+    #[arg(long)]
+    pub(crate) all: bool,
+}
+
+impl Paging {
+    /// The flags that fetch the page after this one.
+    pub(crate) fn next_flags(&self) -> String {
+        let next = self.page.saturating_add(1);
+        if self.limit == 10 {
+            format!("--page {next}")
+        } else {
+            format!("--page {next} --limit {}", self.limit)
+        }
+    }
 }
 
 /// How results are printed.
@@ -64,6 +106,241 @@ pub(crate) enum Command {
         #[command(subcommand)]
         command: AuthCommand,
     },
+
+    /// Your profile: user id and username.
+    #[command(after_help = "Example:\n  spinstack me")]
+    Me,
+
+    /// Streaks, workout counts and achievement counts; personal records
+    /// with --fields.
+    #[command(after_help = "Examples:\n  \
+        spinstack overview\n  \
+        spinstack overview --fields personal_records.name,personal_records.records.name,personal_records.records.value")]
+    Overview,
+
+    /// Achievements by category, with how often you earned each.
+    #[command(after_help = "Example:\n  spinstack achievements --all")]
+    Achievements(#[command(flatten)] Paging),
+
+    /// Your workouts: list, one in full, its performance graph.
+    Workouts {
+        #[command(subcommand)]
+        command: WorkoutsCommand,
+    },
+
+    /// The class library: search, one class, filters, categories.
+    Classes {
+        #[command(subcommand)]
+        command: ClassesCommand,
+    },
+
+    /// The library's instructors.
+    Instructors {
+        #[command(subcommand)]
+        command: InstructorsCommand,
+    },
+
+    /// The library's class types, disciplines, equipment, levels and
+    /// locales. Large: pick with --fields.
+    #[command(after_help = "Examples:\n  \
+        spinstack library\n  \
+        spinstack library --fields class_types.id,class_types.name,class_types.fitness_discipline")]
+    Library,
+
+    /// Your Stack: the classes queued to play next.
+    Stack {
+        #[command(subcommand)]
+        command: StackCommand,
+    },
+
+    /// Your calendar of scheduled classes.
+    Schedule {
+        #[command(subcommand)]
+        command: ScheduleCommand,
+    },
+
+    /// Every command, flag, default field and exit code, as JSON: learn the
+    /// whole tool in one call.
+    #[command(after_help = "Example:\n  spinstack schema")]
+    Schema,
+}
+
+#[derive(Debug, Subcommand)]
+pub(crate) enum WorkoutsCommand {
+    /// Your workouts, newest first.
+    #[command(after_help = "Examples:\n  \
+        spinstack workouts list --limit 5\n  \
+        spinstack workouts list --all --fields id,start_time,fitness_discipline")]
+    List(#[command(flatten)] Paging),
+
+    /// One of your workouts, with its class and instructor.
+    #[command(after_help = "Example:\n  spinstack workouts get <workout id>")]
+    Get {
+        /// The workout's id, as `workouts list` prints it.
+        id: WorkoutId,
+    },
+
+    /// A workout's performance graph: summaries, averages, segments and
+    /// per-metric averages and maxima. Per-sample series only with
+    /// --samples (they are large).
+    #[command(after_help = "Examples:\n  \
+        spinstack workouts graph <workout id>\n  \
+        spinstack workouts graph <workout id> --samples --every 60\n  \
+        spinstack workouts graph <workout id> --fields target_metrics_performance_data")]
+    Graph {
+        /// The workout's id, as `workouts list` prints it.
+        id: WorkoutId,
+        /// Include each metric's samples and their times.
+        #[arg(long)]
+        samples: bool,
+        /// Seconds between samples.
+        #[arg(long, default_value_t = 30, value_parser = clap::value_parser!(u32).range(1..))]
+        every: u32,
+    },
+}
+
+#[derive(Debug, Subcommand)]
+pub(crate) enum ClassesCommand {
+    /// Search the class library, newest first unless --sort.
+    #[command(after_help = "Examples:\n  \
+        spinstack classes search --discipline cycling --duration 30\n  \
+        spinstack classes search --discipline strength --instructor \"Name\" --sort popularity\n  \
+        spinstack classes search --discipline cycling --bookmarked --all")]
+    Search(SearchArgs),
+
+    /// One class in full: description, class types, instructor cues.
+    #[command(after_help = "Example:\n  spinstack classes get <ride id>")]
+    Get {
+        /// The class: a ride id, or a class token.
+        #[arg(value_parser = parse_class)]
+        class: RideId,
+    },
+
+    /// The filters and sorts the library offers for a discipline, with
+    /// their values (--fields filters.values).
+    #[command(after_help = "Examples:\n  \
+        spinstack classes filters --discipline cycling\n  \
+        spinstack classes filters --discipline cycling --fields filters.name,filters.values.display_name")]
+    Filters {
+        /// The discipline, e.g. cycling, strength, yoga.
+        #[arg(long, value_name = "DISCIPLINE")]
+        discipline: String,
+    },
+
+    /// The library's browse categories.
+    #[command(after_help = "Example:\n  spinstack classes categories --all")]
+    Categories(#[command(flatten)] Paging),
+}
+
+/// How class search results are ordered.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
+pub(crate) enum Sort {
+    /// When the class first aired.
+    AirTime,
+    /// Difficulty.
+    Difficulty,
+    /// How many members have taken it.
+    Popularity,
+    /// Rating.
+    TopRated,
+    /// What is popular now.
+    Trending,
+}
+
+#[derive(Debug, Args)]
+pub(crate) struct SearchArgs {
+    /// The discipline, e.g. cycling, strength, yoga, running.
+    #[arg(long, value_name = "DISCIPLINE")]
+    pub(crate) discipline: String,
+    /// Class length in minutes, e.g. 20, 30, 45.
+    #[arg(long, value_name = "MINUTES", value_parser = clap::value_parser!(u64).range(1..=240))]
+    pub(crate) duration: Option<u64>,
+    /// An instructor's id, or name (exact, or a unique part of it).
+    #[arg(long, value_name = "ID_OR_NAME")]
+    pub(crate) instructor: Option<String>,
+    /// A class type id (`spinstack library --fields class_types`).
+    #[arg(long, value_name = "ID")]
+    pub(crate) class_type: Option<String>,
+    /// Only classes you bookmarked.
+    #[arg(long)]
+    pub(crate) bookmarked: bool,
+    /// Order of the results.
+    #[arg(long, value_enum, default_value = "air-time")]
+    pub(crate) sort: Sort,
+    /// Lowest first, instead of highest (or newest) first.
+    #[arg(long)]
+    pub(crate) ascending: bool,
+    #[command(flatten)]
+    pub(crate) paging: Paging,
+}
+
+#[derive(Debug, Subcommand)]
+pub(crate) enum InstructorsCommand {
+    /// The library's instructors.
+    #[command(after_help = "Examples:\n  \
+        spinstack instructors list --all\n  \
+        spinstack instructors list --discipline cycling --all --fields id,name")]
+    List {
+        /// Only instructors who teach this discipline.
+        #[arg(long, value_name = "DISCIPLINE")]
+        discipline: Option<String>,
+        #[command(flatten)]
+        paging: Paging,
+    },
+}
+
+#[derive(Debug, Subcommand)]
+pub(crate) enum StackCommand {
+    /// The classes in your Stack, in play order.
+    #[command(after_help = "Examples:\n  \
+        spinstack stack show\n  \
+        spinstack stack show --details   # titles and instructors: one request per class")]
+    Show {
+        /// Each class's title, length and instructor (one request per class).
+        #[arg(long)]
+        details: bool,
+    },
+}
+
+#[derive(Debug, Subcommand)]
+pub(crate) enum ScheduleCommand {
+    /// Classes on your calendar, from now for 7 days unless given.
+    #[command(after_help = "Examples:\n  \
+        spinstack schedule list\n  \
+        spinstack schedule list --days 30\n  \
+        spinstack schedule list --from 2026-12-14T00:00:00Z --to 2026-12-21T00:00:00Z")]
+    List {
+        /// Start of the window: an ISO 8601 time with an offset. Default:
+        /// now.
+        #[arg(long, value_name = "TIME")]
+        from: Option<Timestamp>,
+        /// End of the window: an ISO 8601 time with an offset. Default:
+        /// --days after --from.
+        #[arg(long, value_name = "TIME", conflicts_with = "days")]
+        to: Option<Timestamp>,
+        /// Length of the window in days.
+        #[arg(long, default_value_t = 7, value_parser = clap::value_parser!(u32).range(1..=366))]
+        days: u32,
+        #[command(flatten)]
+        paging: Paging,
+    },
+
+    /// One calendar entry, by its id.
+    #[command(after_help = "Example:\n  spinstack schedule get <entry id>")]
+    Get {
+        /// The entry's id, as `schedule list` prints it.
+        id: String,
+    },
+}
+
+/// A class named by ride id or class token.
+fn parse_class(text: &str) -> Result<RideId, String> {
+    if let Ok(ride) = text.parse::<RideId>() {
+        return Ok(ride);
+    }
+    text.parse::<ClassToken>()
+        .map(|token| token.ride_id().clone())
+        .map_err(|_| "not a ride id (32 hex characters) or a class token".to_owned())
 }
 
 #[derive(Debug, Subcommand)]

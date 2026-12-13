@@ -1,0 +1,698 @@
+{
+  "commands": [
+    {
+      "about": "Log in with your Peloton password (a human step)",
+      "arguments": [],
+      "command": "spinstack auth login",
+      "examples": [
+        "spinstack auth login --username you@example.com \\",
+        "spinstack auth login --store encrypted   # e.g. over ssh, where the Keychain is locked"
+      ],
+      "flags": [
+        {
+          "flag": "--username",
+          "help": "Your Peloton username or email. Needed the first time; remembered",
+          "takes_value": true
+        },
+        {
+          "flag": "--client-id",
+          "help": "The OAuth client id of Peloton's web app. spinstack does not ship it (see the README). Needed the first time; remembered",
+          "takes_value": true
+        },
+        {
+          "flag": "--user-agent",
+          "help": "The User-Agent to send to Peloton. Needed the first time; remembered",
+          "takes_value": true
+        },
+        {
+          "flag": "--auth0-client",
+          "help": "An `Auth0-Client` header value, if Peloton requires one. Remembered",
+          "takes_value": true
+        },
+        {
+          "flag": "--store",
+          "help": "Where tokens are kept. Default: keychain on macOS, encrypted elsewhere. Remembered",
+          "takes_value": true,
+          "values": [
+            "keychain",
+            "encrypted"
+          ]
+        },
+        {
+          "default": "false",
+          "flag": "--password-stdin",
+          "help": "Read the password from stdin instead of asking at the terminal",
+          "takes_value": false
+        },
+        {
+          "default": "false",
+          "flag": "--no-remember",
+          "help": "Do not keep the password in the Keychain: no unattended re-login",
+          "takes_value": false
+        }
+      ],
+      "writes": false
+    },
+    {
+      "about": "Show whether the login is usable, without printing any secret",
+      "arguments": [],
+      "command": "spinstack auth status",
+      "examples": [
+        "spinstack auth status",
+        "spinstack auth status --check   # one request to Peloton, renewing tokens if needed"
+      ],
+      "flags": [
+        {
+          "default": "false",
+          "flag": "--check",
+          "help": "Also ask Peloton (one request), renewing the tokens if needed",
+          "takes_value": false
+        }
+      ],
+      "writes": false
+    },
+    {
+      "about": "Remove the saved tokens and password from this machine",
+      "arguments": [],
+      "command": "spinstack auth logout",
+      "examples": [
+        "spinstack auth logout",
+        "spinstack auth logout --forget   # also remove the settings"
+      ],
+      "flags": [
+        {
+          "default": "false",
+          "flag": "--forget",
+          "help": "Also remove the remembered settings",
+          "takes_value": false
+        }
+      ],
+      "writes": false
+    },
+    {
+      "about": "Your profile: user id and username",
+      "arguments": [],
+      "command": "spinstack me",
+      "default_fields": [
+        "id",
+        "username"
+      ],
+      "examples": [
+        "spinstack me"
+      ],
+      "flags": [],
+      "writes": false
+    },
+    {
+      "about": "Streaks, workout counts and achievement counts; personal records with --fields",
+      "arguments": [],
+      "command": "spinstack overview",
+      "default_fields": [
+        "streaks",
+        "workout_counts.total_workouts",
+        "workout_counts.workouts.name",
+        "workout_counts.workouts.count",
+        "achievement_counts.total_count"
+      ],
+      "examples": [
+        "spinstack overview",
+        "spinstack overview --fields personal_records.name,personal_records.records.name,personal_records.records.value"
+      ],
+      "flags": [],
+      "writes": false
+    },
+    {
+      "about": "Achievements by category, with how often you earned each",
+      "arguments": [],
+      "command": "spinstack achievements",
+      "default_fields": [
+        "slug",
+        "name",
+        "achievements.template.name",
+        "achievements.count"
+      ],
+      "examples": [
+        "spinstack achievements --all"
+      ],
+      "flags": [
+        {
+          "default": "10",
+          "flag": "--limit",
+          "help": "Items per page",
+          "takes_value": true
+        },
+        {
+          "default": "0",
+          "flag": "--page",
+          "help": "Which page, from 0. A list that has more says which flags fetch the next page (`\"next\"` in JSON)",
+          "takes_value": true
+        },
+        {
+          "default": "false",
+          "flag": "--all",
+          "help": "Every item, every page (ignores --limit and --page)",
+          "takes_value": false
+        }
+      ],
+      "writes": false
+    },
+    {
+      "about": "Your workouts, newest first",
+      "arguments": [],
+      "command": "spinstack workouts list",
+      "default_fields": [
+        "id",
+        "start_time",
+        "fitness_discipline",
+        "status",
+        "ride.title",
+        "ride.duration",
+        "ride.instructor.name",
+        "total_work",
+        "calories"
+      ],
+      "examples": [
+        "spinstack workouts list --limit 5",
+        "spinstack workouts list --all --fields id,start_time,fitness_discipline"
+      ],
+      "flags": [
+        {
+          "default": "10",
+          "flag": "--limit",
+          "help": "Items per page",
+          "takes_value": true
+        },
+        {
+          "default": "0",
+          "flag": "--page",
+          "help": "Which page, from 0. A list that has more says which flags fetch the next page (`\"next\"` in JSON)",
+          "takes_value": true
+        },
+        {
+          "default": "false",
+          "flag": "--all",
+          "help": "Every item, every page (ignores --limit and --page)",
+          "takes_value": false
+        }
+      ],
+      "writes": false
+    },
+    {
+      "about": "One of your workouts, with its class and instructor",
+      "arguments": [
+        {
+          "help": "The workout's id, as `workouts list` prints it",
+          "name": "id",
+          "required": true,
+          "takes_value": true
+        }
+      ],
+      "command": "spinstack workouts get",
+      "default_fields": [
+        "id",
+        "start_time",
+        "end_time",
+        "fitness_discipline",
+        "status",
+        "ride.id",
+        "ride.title",
+        "ride.duration",
+        "ride.instructor.name",
+        "total_work",
+        "calories",
+        "is_total_work_personal_record"
+      ],
+      "examples": [
+        "spinstack workouts get <workout id>"
+      ],
+      "flags": [],
+      "writes": false
+    },
+    {
+      "about": "A workout's performance graph: summaries, averages, segments and per-metric averages and maxima. Per-sample series only with --samples (they are large)",
+      "arguments": [
+        {
+          "help": "The workout's id, as `workouts list` prints it",
+          "name": "id",
+          "required": true,
+          "takes_value": true
+        }
+      ],
+      "command": "spinstack workouts graph",
+      "default_fields": [
+        "duration",
+        "summaries",
+        "average_summaries",
+        "segments",
+        "metrics.slug",
+        "metrics.display_unit",
+        "metrics.average_value",
+        "metrics.max_value"
+      ],
+      "examples": [
+        "spinstack workouts graph <workout id>",
+        "spinstack workouts graph <workout id> --samples --every 60",
+        "spinstack workouts graph <workout id> --fields target_metrics_performance_data"
+      ],
+      "flags": [
+        {
+          "default": "false",
+          "flag": "--samples",
+          "help": "Include each metric's samples and their times",
+          "takes_value": false
+        },
+        {
+          "default": "30",
+          "flag": "--every",
+          "help": "Seconds between samples",
+          "takes_value": true
+        }
+      ],
+      "writes": false
+    },
+    {
+      "about": "Search the class library, newest first unless --sort",
+      "arguments": [],
+      "command": "spinstack classes search",
+      "default_fields": [
+        "id",
+        "title",
+        "duration",
+        "instructor.name",
+        "original_air_time",
+        "difficulty_estimate",
+        "is_favorite"
+      ],
+      "examples": [
+        "spinstack classes search --discipline cycling --duration 30",
+        "spinstack classes search --discipline strength --instructor \"Name\" --sort popularity",
+        "spinstack classes search --discipline cycling --bookmarked --all"
+      ],
+      "flags": [
+        {
+          "flag": "--discipline",
+          "help": "The discipline, e.g. cycling, strength, yoga, running",
+          "required": true,
+          "takes_value": true
+        },
+        {
+          "flag": "--duration",
+          "help": "Class length in minutes, e.g. 20, 30, 45",
+          "takes_value": true
+        },
+        {
+          "flag": "--instructor",
+          "help": "An instructor's id, or name (exact, or a unique part of it)",
+          "takes_value": true
+        },
+        {
+          "flag": "--class-type",
+          "help": "A class type id (`spinstack library --fields class_types`)",
+          "takes_value": true
+        },
+        {
+          "default": "false",
+          "flag": "--bookmarked",
+          "help": "Only classes you bookmarked",
+          "takes_value": false
+        },
+        {
+          "default": "air-time",
+          "flag": "--sort",
+          "help": "Order of the results",
+          "takes_value": true,
+          "values": [
+            "air-time",
+            "difficulty",
+            "popularity",
+            "top-rated",
+            "trending"
+          ]
+        },
+        {
+          "default": "false",
+          "flag": "--ascending",
+          "help": "Lowest first, instead of highest (or newest) first",
+          "takes_value": false
+        },
+        {
+          "default": "10",
+          "flag": "--limit",
+          "help": "Items per page",
+          "takes_value": true
+        },
+        {
+          "default": "0",
+          "flag": "--page",
+          "help": "Which page, from 0. A list that has more says which flags fetch the next page (`\"next\"` in JSON)",
+          "takes_value": true
+        },
+        {
+          "default": "false",
+          "flag": "--all",
+          "help": "Every item, every page (ignores --limit and --page)",
+          "takes_value": false
+        }
+      ],
+      "writes": false
+    },
+    {
+      "about": "One class in full: description, class types, instructor cues",
+      "arguments": [
+        {
+          "help": "The class: a ride id, or a class token",
+          "name": "class",
+          "required": true,
+          "takes_value": true
+        }
+      ],
+      "command": "spinstack classes get",
+      "default_fields": [
+        "ride.id",
+        "ride.title",
+        "ride.description",
+        "ride.fitness_discipline",
+        "ride.duration",
+        "ride.instructor.name",
+        "ride.original_air_time",
+        "ride.difficulty_estimate",
+        "ride.is_favorite",
+        "class_types.name",
+        "is_power_zone_class"
+      ],
+      "examples": [
+        "spinstack classes get <ride id>"
+      ],
+      "flags": [],
+      "writes": false
+    },
+    {
+      "about": "The filters and sorts the library offers for a discipline, with their values (--fields filters.values)",
+      "arguments": [],
+      "command": "spinstack classes filters",
+      "default_fields": [
+        "filters.name",
+        "filters.display_name",
+        "sorts.slug"
+      ],
+      "examples": [
+        "spinstack classes filters --discipline cycling",
+        "spinstack classes filters --discipline cycling --fields filters.name,filters.values.display_name"
+      ],
+      "flags": [
+        {
+          "flag": "--discipline",
+          "help": "The discipline, e.g. cycling, strength, yoga",
+          "required": true,
+          "takes_value": true
+        }
+      ],
+      "writes": false
+    },
+    {
+      "about": "The library's browse categories",
+      "arguments": [],
+      "command": "spinstack classes categories",
+      "default_fields": [
+        "id",
+        "slug",
+        "name"
+      ],
+      "examples": [
+        "spinstack classes categories --all"
+      ],
+      "flags": [
+        {
+          "default": "10",
+          "flag": "--limit",
+          "help": "Items per page",
+          "takes_value": true
+        },
+        {
+          "default": "0",
+          "flag": "--page",
+          "help": "Which page, from 0. A list that has more says which flags fetch the next page (`\"next\"` in JSON)",
+          "takes_value": true
+        },
+        {
+          "default": "false",
+          "flag": "--all",
+          "help": "Every item, every page (ignores --limit and --page)",
+          "takes_value": false
+        }
+      ],
+      "writes": false
+    },
+    {
+      "about": "The library's instructors",
+      "arguments": [],
+      "command": "spinstack instructors list",
+      "default_fields": [
+        "id",
+        "name",
+        "fitness_disciplines"
+      ],
+      "examples": [
+        "spinstack instructors list --all",
+        "spinstack instructors list --discipline cycling --all --fields id,name"
+      ],
+      "flags": [
+        {
+          "flag": "--discipline",
+          "help": "Only instructors who teach this discipline",
+          "takes_value": true
+        },
+        {
+          "default": "10",
+          "flag": "--limit",
+          "help": "Items per page",
+          "takes_value": true
+        },
+        {
+          "default": "0",
+          "flag": "--page",
+          "help": "Which page, from 0. A list that has more says which flags fetch the next page (`\"next\"` in JSON)",
+          "takes_value": true
+        },
+        {
+          "default": "false",
+          "flag": "--all",
+          "help": "Every item, every page (ignores --limit and --page)",
+          "takes_value": false
+        }
+      ],
+      "writes": false
+    },
+    {
+      "about": "The library's class types, disciplines, equipment, levels and locales. Large: pick with --fields",
+      "arguments": [],
+      "command": "spinstack library",
+      "default_fields": [
+        "fitness_disciplines",
+        "difficulty_levels",
+        "equipment.name",
+        "locales"
+      ],
+      "examples": [
+        "spinstack library",
+        "spinstack library --fields class_types.id,class_types.name,class_types.fitness_discipline"
+      ],
+      "flags": [],
+      "writes": false
+    },
+    {
+      "about": "The classes in your Stack, in play order",
+      "arguments": [],
+      "command": "spinstack stack show",
+      "default_fields": [
+        "position",
+        "ride_id"
+      ],
+      "examples": [
+        "spinstack stack show",
+        "spinstack stack show --details   # titles and instructors: one request per class"
+      ],
+      "flags": [
+        {
+          "default": "false",
+          "flag": "--details",
+          "help": "Each class's title, length and instructor (one request per class)",
+          "takes_value": false
+        }
+      ],
+      "writes": false
+    },
+    {
+      "about": "Classes on your calendar, from now for 7 days unless given",
+      "arguments": [],
+      "command": "spinstack schedule list",
+      "default_fields": [
+        "id",
+        "scheduled_start_time",
+        "scheduled_end_time",
+        "ride_id",
+        "schedule_source"
+      ],
+      "examples": [
+        "spinstack schedule list",
+        "spinstack schedule list --days 30",
+        "spinstack schedule list --from 2026-12-14T00:00:00Z --to 2026-12-21T00:00:00Z"
+      ],
+      "flags": [
+        {
+          "flag": "--from",
+          "help": "Start of the window: an ISO 8601 time with an offset. Default: now",
+          "takes_value": true
+        },
+        {
+          "flag": "--to",
+          "help": "End of the window: an ISO 8601 time with an offset. Default: --days after --from",
+          "takes_value": true
+        },
+        {
+          "default": "7",
+          "flag": "--days",
+          "help": "Length of the window in days",
+          "takes_value": true
+        },
+        {
+          "default": "10",
+          "flag": "--limit",
+          "help": "Items per page",
+          "takes_value": true
+        },
+        {
+          "default": "0",
+          "flag": "--page",
+          "help": "Which page, from 0. A list that has more says which flags fetch the next page (`\"next\"` in JSON)",
+          "takes_value": true
+        },
+        {
+          "default": "false",
+          "flag": "--all",
+          "help": "Every item, every page (ignores --limit and --page)",
+          "takes_value": false
+        }
+      ],
+      "writes": false
+    },
+    {
+      "about": "One calendar entry, by its id",
+      "arguments": [
+        {
+          "help": "The entry's id, as `schedule list` prints it",
+          "name": "id",
+          "required": true,
+          "takes_value": true
+        }
+      ],
+      "command": "spinstack schedule get",
+      "default_fields": [
+        "id",
+        "scheduled_start_time",
+        "scheduled_end_time",
+        "ride_id",
+        "schedule_source"
+      ],
+      "examples": [
+        "spinstack schedule get <entry id>"
+      ],
+      "flags": [],
+      "writes": false
+    },
+    {
+      "about": "Every command, flag, default field and exit code, as JSON: learn the whole tool in one call",
+      "arguments": [],
+      "command": "spinstack schema",
+      "examples": [
+        "spinstack schema"
+      ],
+      "flags": [],
+      "writes": false
+    }
+  ],
+  "errors": "one JSON object on stderr: {\"error\", \"message\", ...details}",
+  "exit_codes": [
+    {
+      "code": 0,
+      "error": null,
+      "meaning": "ok"
+    },
+    {
+      "action": "report it",
+      "code": 1,
+      "error": "internal"
+    },
+    {
+      "action": "fix the command; `flag` names the culprit",
+      "code": 2,
+      "error": "invalid_input"
+    },
+    {
+      "action": "stop and ask the user; `hint` says what to run",
+      "code": 3,
+      "error": "login_required | login_rejected | password_unavailable | keychain | store_unreadable"
+    },
+    {
+      "action": "do not retry before `until`",
+      "code": 4,
+      "error": "login_cooling_down"
+    },
+    {
+      "action": "wait `retry_after_s` if given, then retry once",
+      "code": 5,
+      "error": "rate_limited"
+    },
+    {
+      "action": "check the id",
+      "code": 6,
+      "error": "not_found"
+    },
+    {
+      "action": "stop and ask the user",
+      "code": 7,
+      "error": "write_not_allowed"
+    },
+    {
+      "action": "read the state again; do not blindly retry",
+      "code": 8,
+      "error": "not_reflected | refused | graphql"
+    },
+    {
+      "action": "retry later",
+      "code": 9,
+      "error": "upstream | network"
+    },
+    {
+      "action": "report it: Peloton changed something",
+      "code": 10,
+      "error": "decode | login_flow_changed"
+    }
+  ],
+  "global_flags": [
+    {
+      "flag": "--format",
+      "help": "Output format. Default: json when stdout is not a terminal, table when it is",
+      "takes_value": true,
+      "values": [
+        "json",
+        "ndjson",
+        "table"
+      ]
+    },
+    {
+      "flag": "--fields",
+      "help": "Fields to print, comma-separated; dotted paths reach inside (`ride.title`), and apply to each element of a list (`segments.name`). `all` prints every field. Default: a short set per command, listed by `spinstack schema`. An unknown name is an error listing the valid ones",
+      "takes_value": true
+    }
+  ],
+  "name": "spinstack",
+  "output": {
+    "fields": "--fields a,b.c picks fields (dotted paths reach inside objects and apply to each element of a list); --fields all prints every field; an unknown name is an invalid_input error listing the valid ones",
+    "format": "compact JSON when stdout is not a terminal; --format json|ndjson|table",
+    "lists": "{\"count\", \"total\", \"next\", \"items\": [...]}; `next` holds the flags for the next page and is absent on the last",
+    "times": "ISO 8601, UTC"
+  },
+  "output_version": 1,
+  "version": "0.1.0"
+}

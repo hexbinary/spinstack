@@ -20,9 +20,19 @@ member, so library users pull in none of its dependencies.
   macOS the tokens and the password are kept in the Keychain, for
   unattended re-login; `--store encrypted` keeps the tokens in an
   encrypted file (its key in a separate owner-only file) and no password.
-- Output is compact JSON when piped and a table at a terminal. Every
-  failure is one JSON object on stderr with a fixed exit code and, where
-  there is one, the next step.
+- Every read: `me`, `overview`, `achievements`, `workouts list|get|graph`,
+  `classes search|get|filters|categories`, `instructors list`, `library`,
+  `stack show`, `schedule list|get`. Class search takes an instructor by
+  name; `workouts graph` leaves out per-sample series unless `--samples`.
+- Output is compact JSON when piped and a table at a terminal, or NDJSON.
+  Each command prints a short default set of fields; `--fields a,b.c`
+  picks others (an unknown name is an error listing the valid ones),
+  `--fields all` prints everything. Lists default to 10 items and carry
+  `next`, the flags for the following page.
+- `spinstack schema`: every command, flag, default field and exit code as
+  one JSON document, generated from the parser's own definition.
+- Every failure is one JSON object on stderr with a fixed exit code and,
+  where there is one, the next step.
 
 ### Logging in
 
@@ -90,6 +100,11 @@ member, so library users pull in none of its dependencies.
   (`keychain-windows`); on Windows, use `EncryptedFileStore`.
 
 ### Types and errors
+
+- The data types implement `Serialize` as well as `Deserialize`. Output
+  uses the Rust field names (snake_case, e.g. `workouts`, not Peloton's
+  `data`) and leaves out the unmodelled `extra` fields.
+- `ScheduledItemId::new`, for an entry id from elsewhere.
 
 - Id types `RideId`, `WorkoutId`, `UserId` (validated on parse) and
   `ClassToken`; times are `Timestamp`s.

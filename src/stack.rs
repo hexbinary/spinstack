@@ -5,7 +5,7 @@
 //! ignored (ADR-0001 §7). The Stack's counters read zero both for an empty
 //! Stack and for a write that missed, so only the class list is evidence.
 
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use serde_json::json;
 
 use crate::Error;
@@ -16,7 +16,7 @@ use crate::ids::{ClassToken, RideId};
 const STACK_FIELDS: &str = "numClasses totalTime userStack { stackedClassList { pelotonClassId } }";
 
 /// The member's Stack, in play order.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[non_exhaustive]
 pub struct Stack {
     /// The stacked classes, first to play first.
@@ -43,7 +43,7 @@ impl Stack {
 }
 
 #[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all(deserialize = "camelCase"))]
 struct WireStack {
     num_classes: Option<u32>,
     total_time: Option<u64>,
@@ -51,14 +51,14 @@ struct WireStack {
 }
 
 #[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all(deserialize = "camelCase"))]
 struct UserStack {
     #[serde(default)]
     stacked_class_list: Vec<Stacked>,
 }
 
 #[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all(deserialize = "camelCase"))]
 struct Stacked {
     peloton_class_id: ClassToken,
 }
@@ -83,7 +83,7 @@ impl From<WireStack> for Stack {
 }
 
 #[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all(deserialize = "camelCase"))]
 struct ViewData {
     view_user_stack: WireStack,
 }

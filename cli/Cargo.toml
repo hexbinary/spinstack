@@ -14,6 +14,9 @@ publish = false
 [[bin]]
 name = "spinstack"
 path = "src/main.rs"
+# Its docs would overwrite the library's (same name); `--help` and
+# `spinstack schema` are the CLI's documentation.
+doc = false
 
 [dependencies]
 spinstack = { path = "..", features = ["encrypted-file", "keychain-macos"] }

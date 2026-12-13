@@ -8,7 +8,7 @@
 use std::fmt;
 
 use jiff::{SignedDuration, Timestamp};
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use serde_json::json;
 
 use crate::Error;
@@ -26,11 +26,18 @@ const READ_BACK_MARGIN: SignedDuration = SignedDuration::from_hours(1);
 
 /// A scheduled item's own id. It is not the class's token: Peloton issues
 /// one per calendar entry, and [`Client::unschedule`] takes it.
-#[derive(Debug, Clone, PartialEq, Eq, Hash, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Deserialize, Serialize)]
 #[serde(transparent)]
 pub struct ScheduledItemId(String);
 
 impl ScheduledItemId {
+    /// An id from elsewhere, e.g. one printed earlier by a program that
+    /// read the schedule. Not checked: Peloton's ids are opaque, and an
+    /// unknown one reads back as not found.
+    pub fn new(id: impl Into<String>) -> Self {
+        Self(id.into())
+    }
+
     /// The id as Peloton sent it.
     #[must_use]
     pub fn as_str(&self) -> &str {
@@ -44,8 +51,10 @@ impl fmt::Display for ScheduledItemId {
     }
 }
 
-/// An entry on the member's calendar.
-#[derive(Debug, Clone, PartialEq)]
+/// An entry on the member's calendar. Serialized with an `entry` field
+/// naming the variant: `"class"` or `"other"`.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(tag = "entry", rename_all = "snake_case")]
 #[non_exhaustive]
 pub enum ScheduleEntry {
     /// A scheduled on-demand class.
@@ -59,8 +68,8 @@ pub enum ScheduleEntry {
 }
 
 /// A class on the member's calendar.
-#[derive(Debug, Clone, PartialEq, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Debug, Clone, PartialEq, Deserialize, Serialize)]
+#[serde(rename_all(deserialize = "camelCase"))]
 #[non_exhaustive]
 pub struct ScheduledClass {
     /// This calendar entry's id.
@@ -80,7 +89,7 @@ pub struct ScheduledClass {
 }
 
 /// The class a calendar entry is for.
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
 #[non_exhaustive]
 pub struct ScheduledClassRef {
     /// The class's token.
@@ -115,38 +124,38 @@ impl ScheduledClass {
 }
 
 #[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all(deserialize = "camelCase"))]
 struct ViewData {
     user_scheduled_items_list: Member,
 }
 
 #[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all(deserialize = "camelCase"))]
 struct ItemList {
     #[serde(default)]
     your_schedule_items: Vec<Member>,
 }
 
 #[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all(deserialize = "camelCase"))]
 struct AddData {
     add_class_to_schedule: Member,
 }
 
 #[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all(deserialize = "camelCase"))]
 struct LookupData {
     scheduled_class: Member,
 }
 
 #[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all(deserialize = "camelCase"))]
 struct RescheduleData {
     reschedule_class: Member,
 }
 
 #[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all(deserialize = "camelCase"))]
 struct RemoveData {
     remove_class_from_schedule: Member,
 }

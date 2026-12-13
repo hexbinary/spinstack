@@ -1,6 +1,6 @@
 //! The logged-in member's own account.
 
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
 use crate::Error;
@@ -13,7 +13,7 @@ use crate::unmodelled::Unmodelled;
 ///
 /// Only the id is required. Peloton sends many more fields; those spinstack
 /// does not model yet are in the `extra` field, as they came.
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Deserialize, Serialize)]
 #[non_exhaustive]
 pub struct Me {
     /// The member's user id.
@@ -21,7 +21,7 @@ pub struct Me {
     /// The member's leaderboard name.
     pub username: Option<String>,
     /// Fields spinstack does not model, by name.
-    #[serde(flatten)]
+    #[serde(flatten, skip_serializing)]
     pub extra: Unmodelled,
 }
 
@@ -63,7 +63,7 @@ impl Client {
 
 /// The member's overview, from `/api/user/{id}/overview`: streaks,
 /// personal records, and counts of workouts and achievements.
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Deserialize, Serialize)]
 #[non_exhaustive]
 pub struct Overview {
     /// Current and best streaks.
@@ -76,12 +76,12 @@ pub struct Overview {
     /// Achievements earned, by kind.
     pub achievement_counts: Option<AchievementCounts>,
     /// Fields spinstack does not model.
-    #[serde(flatten)]
+    #[serde(flatten, skip_serializing)]
     pub extra: Unmodelled,
 }
 
 /// The member's streaks.
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Deserialize, Serialize)]
 #[non_exhaustive]
 pub struct Streaks {
     /// Days in a row with a workout, to today.
@@ -95,12 +95,12 @@ pub struct Streaks {
     /// When the current weekly streak began, as Peloton sends it.
     pub start_date_of_current_weekly: Option<String>,
     /// Fields spinstack does not model.
-    #[serde(flatten)]
+    #[serde(flatten, skip_serializing)]
     pub extra: Unmodelled,
 }
 
 /// A group of personal records, e.g. cycling.
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Deserialize, Serialize)]
 #[non_exhaustive]
 pub struct RecordGroup {
     /// Its identifier.
@@ -111,12 +111,12 @@ pub struct RecordGroup {
     #[serde(default)]
     pub records: Vec<PersonalRecord>,
     /// Fields spinstack does not model.
-    #[serde(flatten)]
+    #[serde(flatten, skip_serializing)]
     pub extra: Unmodelled,
 }
 
 /// One personal record.
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Deserialize, Serialize)]
 #[non_exhaustive]
 pub struct PersonalRecord {
     /// Its identifier, e.g. a class length.
@@ -134,7 +134,7 @@ pub struct PersonalRecord {
     /// The workout it was set in, as Peloton sends it.
     pub workout_id: Option<String>,
     /// Fields spinstack does not model.
-    #[serde(flatten)]
+    #[serde(flatten, skip_serializing)]
     pub extra: Unmodelled,
 }
 
@@ -147,7 +147,7 @@ impl PersonalRecord {
 }
 
 /// Workout counts by discipline.
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Deserialize, Serialize)]
 #[non_exhaustive]
 pub struct WorkoutCounts {
     /// All workouts.
@@ -156,12 +156,12 @@ pub struct WorkoutCounts {
     #[serde(default)]
     pub workouts: Vec<WorkoutCount>,
     /// Fields spinstack does not model.
-    #[serde(flatten)]
+    #[serde(flatten, skip_serializing)]
     pub extra: Unmodelled,
 }
 
 /// The workouts in one discipline.
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Deserialize, Serialize)]
 #[non_exhaustive]
 pub struct WorkoutCount {
     /// The discipline, e.g. `cycling`.
@@ -171,12 +171,12 @@ pub struct WorkoutCount {
     /// How many.
     pub count: Option<u64>,
     /// Fields spinstack does not model.
-    #[serde(flatten)]
+    #[serde(flatten, skip_serializing)]
     pub extra: Unmodelled,
 }
 
 /// Achievements earned, by kind.
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Deserialize, Serialize)]
 #[non_exhaustive]
 pub struct AchievementCounts {
     /// All achievements earned.
@@ -185,12 +185,12 @@ pub struct AchievementCounts {
     #[serde(default)]
     pub achievements: Vec<Achievement>,
     /// Fields spinstack does not model.
-    #[serde(flatten)]
+    #[serde(flatten, skip_serializing)]
     pub extra: Unmodelled,
 }
 
 /// A kind of achievement and how often the member earned it.
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Deserialize, Serialize)]
 #[non_exhaustive]
 pub struct Achievement {
     /// How many times.
@@ -200,12 +200,12 @@ pub struct Achievement {
     /// What the achievement is.
     pub template: AchievementTemplate,
     /// Fields spinstack does not model.
-    #[serde(flatten)]
+    #[serde(flatten, skip_serializing)]
     pub extra: Unmodelled,
 }
 
 /// What an achievement is.
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Deserialize, Serialize)]
 #[non_exhaustive]
 pub struct AchievementTemplate {
     /// Its id.
@@ -219,12 +219,12 @@ pub struct AchievementTemplate {
     /// Its badge.
     pub image_url: Option<String>,
     /// Fields spinstack does not model.
-    #[serde(flatten)]
+    #[serde(flatten, skip_serializing)]
     pub extra: Unmodelled,
 }
 
 /// A category of achievements, from `/api/user/{id}/achievements`.
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Deserialize, Serialize)]
 #[non_exhaustive]
 pub struct AchievementCategory {
     /// Its identifier.
@@ -235,7 +235,7 @@ pub struct AchievementCategory {
     #[serde(default)]
     pub achievements: Vec<Achievement>,
     /// Fields spinstack does not model.
-    #[serde(flatten)]
+    #[serde(flatten, skip_serializing)]
     pub extra: Unmodelled,
 }
 

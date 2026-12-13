@@ -299,3 +299,29 @@ async fn a_metric_without_a_slug_names_where() {
     };
     assert!(path.starts_with("metrics[2]"), "{path}");
 }
+
+#[tokio::test]
+async fn serializing_uses_rust_field_names_and_leaves_out_unmodelled_fields() {
+    let server = MockServer::start().await;
+    mount_me(&server, json!({ "id": USER_ID })).await;
+    Mock::given(method("GET"))
+        .and(path(format!("/api/user/{USER_ID}/workouts")))
+        .respond_with(ResponseTemplate::new(200).set_body_json(fixture("workouts_page.json")))
+        .mount(&server)
+        .await;
+
+    let page = client(&server).await.workouts(0, 2).await.unwrap();
+    let value = serde_json::to_value(&page).unwrap();
+
+    // `data` in Peloton's response, `workouts` here; no `extra` anywhere.
+    assert!(value["workouts"].is_array(), "{value}");
+    assert!(value.get("data").is_none());
+    let text = value.to_string();
+    assert!(!text.contains("\"extra\""), "{text}");
+    // A field the types do not model (the page's `summary`) is left out.
+    assert!(value.get("summary").is_none());
+    assert_eq!(
+        value["workouts"][0]["id"],
+        "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa1"
+    );
+}

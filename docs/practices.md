@@ -1,0 +1,161 @@
+# How this project is set up, and why
+
+Each choice below comes from what widely used, well-maintained crates do,
+surveyed in December 2026: tokio, axum, reqwest, rustls, serde, jiff
+(BurntSushi) and octocrab (the GitHub API client), plus async-stripe for
+API-client conventions. Where they disagree, the reason for the pick is given.
+
+## Language and toolchain
+
+| Choice | Practice |
+|---|---|
+| Edition 2024 | rustls and jiff are on 2024; reqwest and octocrab are still on 2018/2021 only because they predate it. New crates start on the latest. |
+| `rust-version = "1.85"` | The MSRV. 1.85 is the first release with edition 2024, and axum, reqwest, octocrab and jiff all declare 1.85 today. Raising it is a minor-version change, noted in the changelog. |
+| `rust-toolchain.toml` = stable | Everyone developing gets the same channel and components. It is not the MSRV; the MSRV job overrides it with `RUSTUP_TOOLCHAIN`. |
+| `Cargo.lock` committed | Cargo's guidance since 2023, for libraries too: CI runs `--locked`, so a build is reproducible. Users of the crate are unaffected; the lockfile is not published. |
+| `MIT OR Apache-2.0` | The Rust ecosystem's convention (reqwest, serde, octocrab, tokio's family). Apache-2.0 adds a patent grant; MIT keeps it simple. |
+
+## Formatting
+
+Default `rustfmt`, no `rustfmt.toml`. tokio, axum, reqwest and serde use the
+defaults; rustls and jiff tune widths, which saves nothing for a newcomer and
+makes contributions harder. `cargo fmt --check` in CI.
+
+## Lints
+
+All lints live in `[lints]` in `Cargo.toml` (the modern place; no
+`#![deny(...)]` attributes scattered through source). CI runs clippy with
+`-D warnings`, so a warning is a failure there and only a nudge locally.
+
+- **rustc:** `unsafe_code = "forbid"` (axum does the same; an HTTP client has no
+  reason for unsafe code), `missing_docs`, `missing_debug_implementations`,
+  `unreachable_pub` (axum, rustls), `rust_2018_idioms`, `unused_qualifications`.
+- **clippy:** the `pedantic` group on, as a teacher: it explains idiomatic Rust
+  with every warning. Lints in it that become noise get an `allow` with a
+  reason, as axum and rustls do. Allowed so far: `module_name_repetitions`.
+- **restriction picks:** `unwrap_used`, `expect_used`, `panic`, `todo`,
+  `unimplemented`, `dbg_macro`, `print_stdout`/`print_stderr`. A library must
+  return errors, never panic or print. `clippy.toml` allows them in tests.
+
+## Docs
+
+- Every public item is documented (`missing_docs`). Examples in docs are
+  doctests, so they compile and run in CI.
+- `cargo doc` with `RUSTDOCFLAGS=-D warnings` in CI catches broken intra-doc
+  links (axum, reqwest).
+- `[package.metadata.docs.rs] all-features = true` so docs.rs shows everything.
+
+## Tests
+
+- **Runner:** `cargo-nextest` (tokio, reqwest): faster, isolates each test,
+  clearer output, a timeout for hung tests (`.config/nextest.toml`). Nextest
+  does not run doctests, so `cargo test --doc` runs alongside it.
+- **Layout:** unit tests next to the code (`#[cfg(test)] mod tests`);
+  integration tests in `tests/` use only the public API, as a user would.
+- **HTTP:** tests never reach Peloton. Requests and responses are tested
+  against recorded fixtures through a mock server (`wiremock`, as octocrab
+  does) or, for pure request-building code, with no server at all.
+- **Fixtures are synthetic.** They have the shape of real responses with
+  invented values: no real user ids, names, timestamps or GPS. Never paste a
+  captured response from a real account.
+- **Live checks** against a real account are opt-in, never in CI, and every
+  write they make is undone.
+
+## Dependencies
+
+A dependency is code we ship to every user and trust with their Peloton
+token. The bar is high.
+
+**Policy**
+1. A crate is added only when writing it ourselves would be worse: protocol
+   correctness (TLS, HTTP, JSON), security-sensitive code, or a large,
+   well-tested surface. Not for a few lines of convenience.
+2. Each direct dependency is listed below with why it is here.
+3. Prefer crates that are widely used, actively maintained, permissively
+   licensed, and light on their own dependencies. Turn off default features
+   and enable only what is used (`default-features = false`).
+4. Optional integrations sit behind Cargo features, so a user who does not
+   want them does not compile them.
+5. `cargo-deny` enforces it in CI: allowed licenses, RustSec advisories,
+   crates.io only (no git or unknown registries), no wildcard versions,
+   duplicate versions flagged.
+6. Dependabot proposes updates weekly, grouped, after a 7-day cooldown, so a
+   compromised release has time to be caught before it is proposed.
+
+**Direct dependencies**
+
+| Crate | Why | Status |
+|---|---|---|
+| _none yet_ | | |
+
+### The HTTP question
+
+Speaking HTTPS correctly (TLS, HTTP/1.1, connection reuse, redirects, cookies,
+timeouts) is exactly the kind of code we should not write ourselves, so some
+HTTP crate is unavoidable. What is a choice is how tightly spinstack is bound
+to it. Options, as the surveyed crates do it:
+
+- **reqwest** (async-stripe, async-openai, octocrab optionally). The de facto
+  async client, maintained by hyper's author. Pulls in hyper, tokio and a TLS
+  stack; with `default-features = false` and `rustls` the tree is moderate.
+- **hyper directly** (octocrab's default). Lower level; more code on our side
+  for redirects, cookies and timeouts, which the Auth0 login needs.
+- **ureq.** Small, blocking. Easy to reason about, but async users would have
+  to wrap it.
+- **Bring your own client (sans-IO).** spinstack builds `http::Request`s and
+  parses `http::Response`s; the caller sends them with whatever client they
+  already use. The core then depends on `http`, `serde` and `serde_json` only,
+  and is runtime-agnostic.
+
+**Proposed:** a sans-IO core plus an optional, default-on `reqwest` feature
+that provides a ready client. Users who already have an HTTP stack pay for
+none of it; everyone else gets a working client in one line. The login flow
+is the hardest part to keep sans-IO (it walks redirects and carries a CSRF
+cookie), so it is modelled as a sequence of steps the caller drives, with the
+`reqwest` feature driving it for them. To be settled in an ADR before the
+first HTTP code is written.
+
+## CI (`.github/workflows/ci.yml`)
+
+| Job | What | Seen in |
+|---|---|---|
+| fmt | `cargo fmt --check` | all |
+| clippy | all targets, all features, `-D warnings` | axum, tokio |
+| test | nextest, then doctests | tokio, reqwest |
+| docs | `cargo doc`, warnings are errors | axum, reqwest |
+| features | `cargo hack --each-feature`: every feature builds alone | tokio, axum, reqwest |
+| msrv | `cargo check` on the declared `rust-version` | reqwest, axum |
+| deny | `cargo-deny`: licenses, advisories, bans, sources | axum, tokio, rustls |
+
+Hardening, following axum: actions pinned to a commit SHA with the tag in a
+comment, `permissions: contents: read`, `persist-credentials: false`, and
+in-progress runs cancelled when a newer commit lands.
+
+`make check` runs the same steps locally (minus msrv and features).
+
+## Releases (later, before 0.1.0)
+
+- **release-plz** (axum, octocrab): opens a release PR with the version bump
+  and changelog; merging it publishes. Uses crates.io **trusted publishing**
+  (OIDC, as axum does), so no long-lived crates.io token sits in GitHub
+  secrets.
+- **cargo-semver-checks** in the release PR, so a breaking API change cannot
+  ship as a minor version.
+- `publish = false` in `Cargo.toml` until then.
+
+## API conventions for an HTTP client crate
+
+From reqwest, octocrab and async-stripe; to apply as code arrives.
+
+- **Errors:** one public `Error` type built with `thiserror` (async-stripe;
+  octocrab uses `snafu`), `#[non_exhaustive]`, with variants a caller can act
+  on (auth, rate limited with retry-after, not found, write not reflected,
+  upstream). No response bodies in error messages: they can hold personal data.
+- **Secrets:** tokens and passwords wrapped with `secrecy` (octocrab,
+  async-stripe), so they never print in `Debug` or logs.
+- **Time:** `jiff` (octocrab moved to it) for timestamps and time zones.
+- **Logging:** `tracing`, behind a feature, never at a level that logs bodies.
+- **Types:** newtypes for ids, validated when parsed; `#[non_exhaustive]` on
+  public structs and enums that mirror Peloton's responses, so new upstream
+  fields are not breaking changes for us.
+- **Builders** for clients with options (base URL, timeouts, user agent).

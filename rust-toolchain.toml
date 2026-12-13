@@ -1,0 +1,7 @@
+# Local development and CI use current stable. This is not the MSRV: the MSRV
+# is `rust-version` in Cargo.toml, checked by its own CI job, which sets
+# RUSTUP_TOOLCHAIN so this file cannot mask it.
+[toolchain]
+channel = "stable"
+components = ["rustfmt", "clippy"]
+profile = "minimal"

@@ -1,0 +1,43 @@
+[package]
+name = "spinstack"
+version = "0.0.0"
+description = "Unofficial client for the Peloton API: workouts, the class library, the Stack and the schedule"
+edition = "2024"
+rust-version = "1.85"
+license = "MIT OR Apache-2.0"
+readme = "README.md"
+keywords = ["peloton", "fitness", "api-client", "cycling"]
+categories = ["api-bindings", "web-programming::http-client"]
+# Nothing reaches crates.io until a release is deliberate.
+publish = false
+
+[dependencies]
+
+[dev-dependencies]
+
+[package.metadata.docs.rs]
+all-features = true
+
+# Lints live here, not in source attributes, so one table governs the crate.
+# CI runs clippy with `-D warnings`: every warning below is an error there.
+[lints.rust]
+unsafe_code = "forbid"
+missing_docs = "warn"
+missing_debug_implementations = "warn"
+unreachable_pub = "warn"
+rust_2018_idioms = { level = "warn", priority = -1 }
+unused_qualifications = "warn"
+
+[lints.clippy]
+# The pedantic group, minus the few lints that are noise for an API client.
+pedantic = { level = "warn", priority = -1 }
+module_name_repetitions = "allow"
+# A handful of restriction lints: no stray debugging, no panics in library code.
+dbg_macro = "warn"
+todo = "warn"
+unimplemented = "warn"
+print_stdout = "warn"
+print_stderr = "warn"
+unwrap_used = "warn"
+expect_used = "warn"
+panic = "warn"

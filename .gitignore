@@ -1,0 +1,6 @@
+/target
+.DS_Store
+# Never commit credentials or captured traffic.
+*.har
+.env
+.env.*

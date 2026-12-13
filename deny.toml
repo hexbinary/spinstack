@@ -1,0 +1,31 @@
+# cargo-deny: what may enter the dependency graph.
+# https://embarkstudios.github.io/cargo-deny/
+
+[graph]
+all-features = true
+
+[advisories]
+# RustSec advisories fail the check; an ignore needs an id and a reason.
+ignore = []
+
+[licenses]
+confidence-threshold = 0.8
+# Permissive licenses compatible with MIT OR Apache-2.0. Add one only when a
+# dependency needs it, and say which.
+allow = [
+    "Apache-2.0",
+    "MIT",
+]
+
+[bans]
+# Two versions of one crate is a warning, not yet an error: a young crate's
+# dependencies drift. Tighten to "deny" once the tree settles.
+multiple-versions = "warn"
+wildcards = "deny"
+highlight = "all"
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"
+allow-registry = ["https://github.com/rust-lang/crates.io-index"]
+allow-git = []

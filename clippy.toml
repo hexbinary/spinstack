@@ -1,0 +1,9 @@
+# The MSRV comes from `rust-version` in Cargo.toml; clippy reads it from there.
+
+# `unwrap`, `expect` and `panic` are refused in library code (Cargo.toml) but
+# are the right tool in tests.
+allow-unwrap-in-tests = true
+allow-expect-in-tests = true
+allow-panic-in-tests = true
+allow-dbg-in-tests = true
+allow-print-in-tests = true

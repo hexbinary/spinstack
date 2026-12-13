@@ -1,0 +1,10 @@
+# cargo-nextest runs the unit and integration tests; doctests run separately
+# (`cargo test --doc`) because nextest does not run them.
+
+[profile.default]
+# A hung test fails instead of stalling the run.
+slow-timeout = { period = "30s", terminate-after = 2 }
+
+[profile.ci]
+fail-fast = false
+retries = 0

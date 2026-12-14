@@ -1000,6 +1000,6 @@
     "times": "ISO 8601, UTC"
   },
   "output_version": 1,
-  "version": "0.1.0",
+  "version": "0.1.1",
   "writes": "commands with \"writes\": true change your Peloton account. Their output is {\"write\": {\"performed\", \"action\", \"changed\", \"before\", \"after\", \"verified\", \"undo\"}}; no read prints a \"write\" key. --dry-run shows the change without making it (performed: false). --read-only refuses every write (exit 7). Every write is recorded in a local audit log."
 }

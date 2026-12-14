@@ -25,7 +25,7 @@ doc = false
 
 [dependencies]
 # `path` here, `version` on crates.io; one workspace version (ADR-0004 §1).
-spinstack = { version = "=0.1.0", path = "..", features = ["encrypted-file", "keychain-macos"] }
+spinstack = { version = "=0.1.1", path = "..", features = ["encrypted-file", "keychain-macos"] }
 # Help, subcommands and the `schema` command come from one definition.
 # Default features off: no colour (an agent reads plain text), no
 # terminal-width wrapping (5 more crates).

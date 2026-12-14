@@ -28,7 +28,9 @@ or reused.
    - `version` under `[workspace.package]` in `Cargo.toml` (both crates
      take it from there), and the CLI's pin on the library in
      `cli/Cargo.toml` (`spinstack = { version = "=X.Y.Z", … }`), then
-     `cargo check` so `Cargo.lock` follows;
+     `cargo check` so `Cargo.lock` follows, and
+     `UPDATE_SCHEMA=1 cargo nextest run -p spinstack-cli schema` so the
+     schema snapshot carries the new version;
    - in `CHANGELOG.md`, rename `## [Unreleased]` to
      `## [X.Y.Z] - YYYY-MM-DD` and start a new empty `## [Unreleased]`
      above it;

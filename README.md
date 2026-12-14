@@ -73,7 +73,7 @@ The Linux builds are static and run on any distribution. Then check and
 install it:
 
 ```sh
-V=0.1.0 T=aarch64-apple-darwin    # the version, and your machine from the table
+V=0.1.1 T=aarch64-apple-darwin    # the version, and your machine from the table
 U=https://github.com/hexbinary/spinstack/releases/download/v$V
 curl -LO $U/spinstack-$V-$T.tar.gz -LO $U/SHA256SUMS
 shasum -a 256 -c --ignore-missing SHA256SUMS     # Linux: sha256sum -c --ignore-missing SHA256SUMS

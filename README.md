@@ -173,7 +173,7 @@ refresh token stays alive.
 
 ## Where secrets live
 
-spinstack never stores a password, and only stores tokens where you tell it.
+spinstack stores a password or tokens only where you tell it to.
 
 | Store | For | At rest |
 |---|---|---|
@@ -183,8 +183,10 @@ spinstack never stores a password, and only stores tokens where you tell it.
 | `KeychainStore` (feature `keychain-macos`) | desktop tools on macOS | the Keychain, tied to your program |
 | your own `TokenStore` | an encrypted table, a secrets manager | up to you |
 
-The password comes from a `PasswordSource`: a function you write, or
-`KeychainPassword` on macOS. On macOS, with both:
+The password comes from a `PasswordSource`: a function you write,
+`KeychainPassword` on macOS, or `EncryptedPassword` (feature
+`encrypted-file`), sealed in a file under the same kind of key as
+`EncryptedFileStore`. On macOS, with both:
 
 ```rust,ignore
 use spinstack::store::{KeychainPassword, KeychainStore};
@@ -208,7 +210,22 @@ keeps secrets:
 use spinstack::store::{EncryptedFileStore, EncryptionKey};
 
 let key = EncryptionKey::from_base64(&SecretString::from(std::env::var("MY_APP_TOKEN_KEY")?))?;
-let store = EncryptedFileStore::new("/var/lib/my-app/tokens.enc", key);
+let store = EncryptedFileStore::new("/var/lib/my-app/tokens.enc", key.clone());
+```
+
+To log in again unattended there too, seal the password beside it, once a
+login has accepted it (ADR-0006). Whoever can read the key can then read
+the password, not just the tokens, so keep the key apart:
+
+```rust,ignore
+use spinstack::store::EncryptedPassword;
+
+let password = EncryptedPassword::new("/var/lib/my-app/password.enc", key, "rider@example.com");
+password.save(&typed_once)?;
+let client = Client::builder(config)
+    .token_store(store)
+    .password(password.into())
+    .build()?;
 ```
 
 **If an unattended login fails** (a changed password, a captcha), the

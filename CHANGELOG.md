@@ -6,6 +6,22 @@ follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Unattended re-login without the Keychain (ADR-0006)
+
+- Library: `EncryptedPassword` (feature `encrypted-file`), a password
+  sealed in a file under an `EncryptionKey`, usable as a
+  `PasswordSource`. Sealed as a different format from the token file,
+  so neither can be read as the other; the username is sealed with it
+  and checked on load.
+- CLI: `auth login --remember` keeps the password for the encrypted
+  store, in `password.enc` beside the tokens, only once Peloton accepted
+  it. Every command then logs in again by itself when the refresh token
+  dies, within the 1-hour cooldown. `auth logout` removes it; a later
+  login without `--remember` removes it.
+- CLI: over ssh (`SSH_CONNECTION` set) the default store is now the
+  encrypted file on macOS too, since the login Keychain is locked there.
+  An existing login keeps the store it chose.
+
 ## [0.1.1] - 2026-12-14
 
 ### Releases

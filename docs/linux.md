@@ -21,18 +21,21 @@ crates live in two named volumes, `spinstack-linux-target` and
 `spinstack-linux-cargo`, kept apart from the host's `target/`. To start
 over, remove them with `podman volume rm` (or `docker volume rm`).
 
-## What is different on Linux (ADR-0002, ADR-0003)
+## What is different on Linux (ADR-0002, ADR-0003, ADR-0006)
 
-- **Tokens only.** There is no Keychain and no Secret Service, so tokens
-  are kept in the encrypted file, which is the default store. The password
-  is never kept, so a login that expires needs a human to log in again.
+- **The encrypted file.** There is no Keychain and no Secret Service, so
+  tokens are kept in the encrypted file, which is the default store. The
+  password is kept only with `auth login --remember`, sealed in
+  `password.enc` beside the tokens under the same key, for unattended
+  re-login; without it, a login that expires needs a human to log in
+  again.
   `--store keychain` is refused (exit 2) before the password is read. A
   `config.json` copied from a Mac, or a `SPINSTACK_HOME` shared with one,
   that names the Keychain counts as not logged in on this machine (exit
   3); `auth login --store encrypted` fixes it.
 - **Paths.** `$XDG_CONFIG_HOME/spinstack` (`config.json`),
-  `$XDG_STATE_HOME/spinstack` (the encrypted tokens, their key, the
-  cooldown and `audit.jsonl`) and `$XDG_CACHE_HOME/spinstack`. If a
+  `$XDG_STATE_HOME/spinstack` (the encrypted tokens, their key, a
+  remembered password, the cooldown and `audit.jsonl`) and `$XDG_CACHE_HOME/spinstack`. If a
   variable is unset, `~/.config`, `~/.local/state` and `~/.cache` are used
   in its place. `$SPINSTACK_HOME` puts everything under one directory.
 - **Permissions.** Every directory the CLI makes is `0700` and every file

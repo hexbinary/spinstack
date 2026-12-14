@@ -3,8 +3,8 @@
 use std::time::Duration;
 
 use spinstack::auth::{AuthConfig, Authenticator};
-use spinstack::store::{EncryptedFileStore, EncryptionKey, TokenStore as _};
-use spinstack::{Client, SecretString, StoreError, Timestamp, TokenSet, Url};
+use spinstack::store::{EncryptedFileStore, EncryptedPassword, EncryptionKey, TokenStore as _};
+use spinstack::{Client, PasswordSource, SecretString, StoreError, Timestamp, TokenSet, Url};
 
 use crate::config::{Config, StoreKind};
 use crate::fail::CliError;
@@ -150,10 +150,41 @@ fn key(paths: &Paths, create: bool) -> Result<Option<EncryptionKey>, CliError> {
     }
 }
 
-/// The remembered password, for unattended re-login.
+/// The password the Keychain keeps, for unattended re-login.
 #[cfg(target_os = "macos")]
 pub(crate) fn password(config: &Config) -> spinstack::store::KeychainPassword {
     spinstack::store::KeychainPassword::new(PASSWORD_SERVICE, &config.username)
+}
+
+/// Where the encrypted store keeps a remembered password (ADR-0006).
+pub(crate) fn password_file(paths: &Paths) -> std::path::PathBuf {
+    paths.state_dir.join("password.enc")
+}
+
+/// The password sealed beside the encrypted tokens, under the same key.
+/// With `create`, a missing key is generated (at login); without, a
+/// missing key means there is no password to read.
+pub(crate) fn encrypted_password(
+    config: &Config,
+    paths: &Paths,
+    create: bool,
+) -> Result<Option<EncryptedPassword>, CliError> {
+    Ok(key(paths, create)?
+        .map(|key| EncryptedPassword::new(password_file(paths), key, &config.username)))
+}
+
+/// Where unattended re-login gets the password, if it is remembered.
+fn password_source(config: &Config, paths: &Paths) -> Result<Option<PasswordSource>, CliError> {
+    if !config.remember_password {
+        return Ok(None);
+    }
+    Ok(match config.store {
+        #[cfg(target_os = "macos")]
+        StoreKind::Keychain => Some(password(config).into()),
+        #[cfg(not(target_os = "macos"))]
+        StoreKind::Keychain => None,
+        StoreKind::Encrypted => encrypted_password(config, paths, false)?.map(Into::into),
+    })
 }
 
 /// The login configuration from the settings.
@@ -182,9 +213,8 @@ pub(crate) fn client(config: &Config, paths: &Paths) -> Result<Client, CliError>
         Store::Encrypted(store) => builder.token_store(store),
         Store::Empty => return Err(CliError::login_required("not logged in on this machine")),
     };
-    #[cfg(target_os = "macos")]
-    if config.remember_password && config.store == StoreKind::Keychain {
-        builder = builder.password(password(config).into());
+    if let Some(source) = password_source(config, paths)? {
+        builder = builder.password(source);
     }
     if let Some(base) = test_url("SPINSTACK_TEST_API_BASE") {
         builder = builder.api_base(base);

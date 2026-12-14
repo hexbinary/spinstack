@@ -14,14 +14,17 @@ pub(crate) enum StoreKind {
     /// The macOS Keychain; the password can be kept too, for unattended
     /// re-login.
     Keychain,
-    /// An encrypted file, its key in a separate owner-only file. The
-    /// password is not kept.
+    /// An encrypted file, its key in a separate owner-only file. With
+    /// `auth login --remember`, the password is sealed beside it under the
+    /// same key, for unattended re-login (ADR-0006).
     Encrypted,
 }
 
 impl StoreKind {
+    /// The Keychain on macOS, unless this is an ssh session (where the
+    /// login Keychain is locked); the encrypted file otherwise.
     pub(crate) fn default_for_platform() -> Self {
-        if cfg!(target_os = "macos") {
+        if cfg!(target_os = "macos") && std::env::var_os("SSH_CONNECTION").is_none() {
             Self::Keychain
         } else {
             Self::Encrypted

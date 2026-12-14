@@ -1,4 +1,5 @@
-//! `auth login`, `auth status`, `auth logout` (ADR-0003 §6, ADR-0002 §7).
+//! `auth login`, `auth status`, `auth logout` (ADR-0003 §6, ADR-0002 §7,
+//! ADR-0006).
 //! No output ever carries a token, the password or the username.
 
 use std::io::{IsTerminal as _, Read as _};
@@ -65,7 +66,10 @@ async fn login(args: LoginArgs, paths: &Paths, out: &Output) -> Result<(), CliEr
             .auth0_client
             .or_else(|| existing.as_ref().and_then(|c| c.auth0_client.clone())),
         store: store_kind,
-        remember_password: store_kind == StoreKind::Keychain && !args.no_remember,
+        remember_password: match store_kind {
+            StoreKind::Keychain => !args.no_remember,
+            StoreKind::Encrypted => args.remember,
+        },
         read_only: existing.as_ref().is_some_and(|c| c.read_only),
     };
 
@@ -86,8 +90,8 @@ async fn login(args: LoginArgs, paths: &Paths, out: &Output) -> Result<(), CliEr
         .await?;
     store.save(&tokens).await?;
     store.clear_failed_login().await?;
-    #[cfg(target_os = "macos")]
-    remember(&config, &password)?;
+    // Only now, after Peloton accepted it: a refused password is never kept.
+    remember(&config, paths, &password)?;
     config.save(paths)?;
     let (removed, left) = match &existing {
         Some(old) => forget_previous(old, &config, paths).await,
@@ -142,6 +146,15 @@ async fn forget_previous(
             Err(_) => left.push("previous tokens"),
         }
     }
+    // Two encrypted logins share one password file, which `remember` has
+    // already replaced or removed.
+    if old.store == StoreKind::Encrypted && new.store != StoreKind::Encrypted {
+        match paths::remove_if_present(&session::password_file(paths)) {
+            Ok(true) => removed.push("previous password"),
+            Ok(false) => {}
+            Err(_) => left.push("previous password"),
+        }
+    }
     #[cfg(target_os = "macos")]
     if old.store == StoreKind::Keychain && (account_changed || new.store != StoreKind::Keychain) {
         let keychain = session::password(old);
@@ -164,16 +177,32 @@ async fn forget_previous(
     (removed, left)
 }
 
-/// Keeps the password in the Keychain, or removes an old one, as `config`
-/// says.
-#[cfg(target_os = "macos")]
-fn remember(config: &Config, password: &SecretString) -> Result<(), CliError> {
-    if config.store == StoreKind::Keychain {
-        let keychain = session::password(config);
-        if config.remember_password {
-            keychain.save(password)?;
-        } else {
-            keychain.delete()?;
+/// Keeps the password where the store keeps it (the Keychain, or sealed
+/// beside the encrypted tokens), or removes an old one, as `config` says.
+fn remember(config: &Config, paths: &Paths, password: &SecretString) -> Result<(), CliError> {
+    match config.store {
+        #[cfg(target_os = "macos")]
+        StoreKind::Keychain => {
+            let keychain = session::password(config);
+            if config.remember_password {
+                keychain.save(password)?;
+            } else {
+                keychain.delete()?;
+            }
+        }
+        #[cfg(not(target_os = "macos"))]
+        StoreKind::Keychain => {}
+        StoreKind::Encrypted => {
+            if config.remember_password {
+                session::encrypted_password(config, paths, true)?
+                    .ok_or_else(|| {
+                        CliError::internal("no encryption key to seal the password with")
+                    })?
+                    .save(password)?;
+            } else {
+                paths::remove_if_present(&session::password_file(paths))
+                    .map_err(|err| CliError::local("removing the remembered password", &err))?;
+            }
         }
     }
     Ok(())
@@ -253,6 +282,12 @@ async fn logout(args: &LogoutArgs, paths: &Paths, out: &Output) -> Result<(), Cl
     let mut removed = Vec::new();
     if Store::open(&config, paths, false)?.delete().await? {
         removed.push("tokens");
+    }
+    // Removed whatever the store: it needs no key to delete.
+    if paths::remove_if_present(&session::password_file(paths))
+        .map_err(|err| CliError::local("removing the remembered password", &err))?
+    {
+        removed.push("password");
     }
     // A password an earlier Keychain login kept is removed when the store
     // or account changes (`forget_previous`); reading the Keychain here

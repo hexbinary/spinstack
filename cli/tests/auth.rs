@@ -2,6 +2,8 @@
 //! synthetic; nothing reaches Peloton. Tests use `--store encrypted`: the
 //! Keychain needs a desktop session, which CI does not have.
 
+#![allow(clippy::unwrap_used)]
+
 mod common;
 
 use common::{LOGIN, PASSWORD, USERNAME, mount_login, run};
@@ -326,4 +328,184 @@ async fn a_password_typed_as_an_argument_is_not_echoed() {
     assert_eq!(typo.code, 2);
     assert_eq!(typo.error()["error"], "invalid_input");
     typo.assert_no_secrets_but_username();
+}
+
+/// `LOGIN` with `--remember`: the password sealed beside the tokens.
+fn login_remembering() -> Vec<&'static str> {
+    let mut args = LOGIN.to_vec();
+    args.push("--remember");
+    args
+}
+
+/// Every file under `home`, as text where it is text.
+fn every_file(home: &std::path::Path) -> Vec<(std::path::PathBuf, String)> {
+    let mut files = Vec::new();
+    let mut dirs = vec![home.to_owned()];
+    while let Some(dir) = dirs.pop() {
+        for entry in std::fs::read_dir(dir).unwrap() {
+            let path = entry.unwrap().path();
+            if path.is_dir() {
+                dirs.push(path);
+            } else {
+                let text = String::from_utf8_lossy(&std::fs::read(&path).unwrap()).into_owned();
+                files.push((path, text));
+            }
+        }
+    }
+    files
+}
+
+#[tokio::test]
+async fn remember_seals_the_password_and_no_file_holds_it_in_the_clear() {
+    let (server, home) = (MockServer::start().await, tempfile::tempdir().unwrap());
+    mount_login(&server).await;
+
+    let login = run(home.path(), &server, &login_remembering(), PASSWORD).await;
+    assert_eq!(login.code, 0, "{}", login.stderr);
+    login.assert_no_secrets();
+    assert_eq!(login.json()["password_remembered"], true);
+    assert_eq!(login.json()["unattended_relogin"], true);
+
+    let sealed = home.path().join("state/password.enc");
+    assert!(sealed.exists());
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt as _;
+        let mode = std::fs::metadata(&sealed).unwrap().permissions().mode();
+        assert_eq!(mode & 0o077, 0, "password.enc is owner-only");
+    }
+    let status = run(home.path(), &server, &["auth", "status"], "").await;
+    status.assert_no_secrets();
+    assert_eq!(status.json()["password_remembered"], true);
+    for (file, text) in every_file(home.path()) {
+        assert!(
+            !text.contains(PASSWORD),
+            "{} holds the password",
+            file.display()
+        );
+    }
+
+    // A later login without --remember removes it.
+    let again = run(home.path(), &server, LOGIN, PASSWORD).await;
+    assert_eq!(again.code, 0, "{}", again.stderr);
+    assert_eq!(again.json()["password_remembered"], false);
+    assert!(!sealed.exists());
+}
+
+#[tokio::test]
+async fn a_rejected_login_with_remember_keeps_no_password() {
+    let (server, home) = (MockServer::start().await, tempfile::tempdir().unwrap());
+    Mock::given(method("POST"))
+        .and(path("/usernamepassword/login"))
+        .respond_with(ResponseTemplate::new(401))
+        .mount(&server)
+        .await;
+    mount_login(&server).await;
+
+    let login = run(home.path(), &server, &login_remembering(), PASSWORD).await;
+
+    assert_eq!(login.code, 3);
+    login.assert_no_secrets();
+    assert!(!home.path().join("state/password.enc").exists());
+}
+
+#[tokio::test]
+async fn logout_removes_the_remembered_password() {
+    let (server, home) = (MockServer::start().await, tempfile::tempdir().unwrap());
+    mount_login(&server).await;
+    assert_eq!(
+        run(home.path(), &server, &login_remembering(), PASSWORD)
+            .await
+            .code,
+        0
+    );
+
+    let logout = run(home.path(), &server, &["auth", "logout"], "").await;
+    assert_eq!(logout.code, 0, "{}", logout.stderr);
+    assert_eq!(logout.json()["removed"], json!(["tokens", "password"]));
+    assert!(!home.path().join("state/password.enc").exists());
+}
+
+#[tokio::test]
+async fn remember_and_no_remember_conflict() {
+    let (server, home) = (MockServer::start().await, tempfile::tempdir().unwrap());
+    let mut args = login_remembering();
+    args.push("--no-remember");
+    let login = run(home.path(), &server, &args, PASSWORD).await;
+    assert_eq!(login.code, 2);
+    login.assert_no_secrets_but_username();
+}
+
+/// Tokens that are already due for renewal, and a refresh token Peloton
+/// refuses: the next command must log in again or stop.
+async fn mount_dead_refresh(server: &MockServer) {
+    Mock::given(method("POST"))
+        .and(path("/oauth/token"))
+        .and(wiremock::matchers::body_string_contains(
+            "grant_type=refresh_token",
+        ))
+        .respond_with(ResponseTemplate::new(403))
+        .mount(server)
+        .await;
+    Mock::given(method("POST"))
+        .and(path("/oauth/token"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+            "access_token": "synthetic-access",
+            "refresh_token": "synthetic-refresh",
+            "expires_in": 60,
+            "token_type": "Bearer",
+        })))
+        .mount(server)
+        .await;
+    mount_login(server).await;
+    Mock::given(method("GET"))
+        .and(path("/api/me"))
+        .respond_with(
+            ResponseTemplate::new(200)
+                .set_body_json(json!({ "id": common::USER_ID, "username": "synthetic" })),
+        )
+        .mount(server)
+        .await;
+}
+
+async fn password_logins(server: &MockServer) -> usize {
+    server
+        .received_requests()
+        .await
+        .unwrap()
+        .iter()
+        .filter(|r| r.url.path() == "/usernamepassword/login")
+        .count()
+}
+
+#[tokio::test]
+async fn a_remembered_password_logs_in_again_when_the_refresh_token_dies() {
+    let (server, home) = (MockServer::start().await, tempfile::tempdir().unwrap());
+    mount_dead_refresh(&server).await;
+    let login = run(home.path(), &server, &login_remembering(), PASSWORD).await;
+    assert_eq!(login.code, 0, "{}", login.stderr);
+    assert_eq!(password_logins(&server).await, 1);
+
+    let check = run(home.path(), &server, &["auth", "status", "--check"], "").await;
+
+    assert_eq!(check.code, 0, "{}", check.stderr);
+    check.assert_no_secrets();
+    assert_eq!(
+        password_logins(&server).await,
+        2,
+        "logged in again, unattended"
+    );
+}
+
+#[tokio::test]
+async fn without_remember_a_dead_refresh_token_needs_a_human() {
+    let (server, home) = (MockServer::start().await, tempfile::tempdir().unwrap());
+    mount_dead_refresh(&server).await;
+    assert_eq!(run(home.path(), &server, LOGIN, PASSWORD).await.code, 0);
+
+    let check = run(home.path(), &server, &["auth", "status", "--check"], "").await;
+
+    assert_eq!(check.code, 3, "{}", check.stderr);
+    assert_eq!(check.error()["error"], "login_required");
+    assert_eq!(password_logins(&server).await, 1);
 }

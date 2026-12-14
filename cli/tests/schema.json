@@ -6,7 +6,7 @@
       "command": "spinstack auth login",
       "examples": [
         "spinstack auth login --username you@example.com \\",
-        "spinstack auth login --store encrypted   # e.g. over ssh, where the Keychain is locked"
+        "spinstack auth login --store encrypted --remember   # unattended re-login without the Keychain"
       ],
       "flags": [
         {
@@ -31,7 +31,7 @@
         },
         {
           "flag": "--store",
-          "help": "Where tokens are kept. Default: keychain on macOS, encrypted elsewhere. Remembered",
+          "help": "Where tokens are kept. Default: keychain on macOS, encrypted over ssh and elsewhere. Remembered",
           "takes_value": true,
           "values": [
             "keychain",
@@ -47,7 +47,13 @@
         {
           "default": "false",
           "flag": "--no-remember",
-          "help": "Do not keep the password in the Keychain: no unattended re-login",
+          "help": "Keychain store: do not keep the password, so no unattended re-login. (The Keychain keeps it by default.)",
+          "takes_value": false
+        },
+        {
+          "default": "false",
+          "flag": "--remember",
+          "help": "Encrypted store: keep the password, sealed beside the tokens under the same key, for unattended re-login. Anyone who can read the key file can read it. Kept only if Peloton accepts this login",
           "takes_value": false
         }
       ],

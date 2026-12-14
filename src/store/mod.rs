@@ -20,7 +20,7 @@ mod keychain;
 mod memory;
 
 #[cfg(feature = "encrypted-file")]
-pub use encrypted::{EncryptedFileStore, EncryptionKey};
+pub use encrypted::{EncryptedFileStore, EncryptedPassword, EncryptionKey};
 pub use file::FileStore;
 #[cfg(all(feature = "keychain-macos", target_os = "macos"))]
 pub use keychain::{KeychainError, KeychainPassword, KeychainStore};

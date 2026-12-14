@@ -590,9 +590,12 @@ pub(crate) enum AuthCommand {
             yourself, not from an agent.\n\n\
             The password is read from the terminal without echo, or from stdin \
             with --password-stdin; never from an argument or the environment. \
-            On macOS it is kept in the Keychain (unless --no-remember) so later \
-            commands can log in again unattended; with --store encrypted it is \
-            not kept, and you run `auth login` again when the login expires.\n\n\
+            With the Keychain store (macOS, not over ssh) it is kept in the \
+            Keychain (unless --no-remember) so later commands can log in again \
+            unattended. With the encrypted store (over ssh, Linux) it is kept \
+            only with --remember, sealed beside the tokens under the same key; \
+            without it, you run `auth login` again when the login expires. A \
+            password Peloton refuses is never kept.\n\n\
             Settings given here (username, client id, user agent, store) are \
             remembered for later commands.\n\n\
             The client id and User-Agent are found once in a browser: \
@@ -601,7 +604,7 @@ pub(crate) enum AuthCommand {
             spinstack auth login --username you@example.com \\\n      \
             --client-id <id> --user-agent \"<your browser's User-Agent>\"\n  \
             security find-generic-password -s my-peloton -w | spinstack auth login --password-stdin\n  \
-            spinstack auth login --store encrypted   # e.g. over ssh, where the Keychain is locked"
+            spinstack auth login --store encrypted --remember   # unattended re-login without the Keychain"
     )]
     Login(LoginArgs),
 
@@ -665,8 +668,8 @@ pub(crate) struct LoginArgs {
     )]
     pub(crate) auth0_client: Option<String>,
 
-    /// Where tokens are kept. Default: keychain on macOS, encrypted
-    /// elsewhere. Remembered.
+    /// Where tokens are kept. Default: keychain on macOS, encrypted over
+    /// ssh and elsewhere. Remembered.
     #[arg(long, value_enum, value_name = "STORE")]
     pub(crate) store: Option<StoreKind>,
 
@@ -674,9 +677,16 @@ pub(crate) struct LoginArgs {
     #[arg(long)]
     pub(crate) password_stdin: bool,
 
-    /// Do not keep the password in the Keychain: no unattended re-login.
-    #[arg(long)]
+    /// Keychain store: do not keep the password, so no unattended
+    /// re-login. (The Keychain keeps it by default.)
+    #[arg(long, conflicts_with = "remember")]
     pub(crate) no_remember: bool,
+
+    /// Encrypted store: keep the password, sealed beside the tokens under
+    /// the same key, for unattended re-login. Anyone who can read the key
+    /// file can read it. Kept only if Peloton accepts this login.
+    #[arg(long)]
+    pub(crate) remember: bool,
 }
 
 #[derive(Debug, Args)]

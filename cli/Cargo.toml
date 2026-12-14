@@ -6,10 +6,15 @@ edition = "2024"
 rust-version = "1.89"
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/hexbinary/spinstack"
+readme = "README.md"
 keywords = ["peloton", "fitness", "cli", "cycling"]
 categories = ["command-line-utilities"]
-# Released as binaries on GitHub, not crates.io (ADR-0004).
-publish = false
+# Released as binaries on GitHub (ADR-0004) and published to crates.io
+# with the library (ADR-0005).
+publish = ["crates-io"]
+# What a packaged crate contains: the sources, README and licences (the
+# licence files are links to the repository's). Tests stay in the repository.
+include = ["/src/**/*.rs", "/README.md", "/LICENSE-APACHE", "/LICENSE-MIT"]
 
 [[bin]]
 name = "spinstack"
@@ -19,7 +24,8 @@ path = "src/main.rs"
 doc = false
 
 [dependencies]
-spinstack = { path = "..", features = ["encrypted-file", "keychain-macos"] }
+# `path` here, `version` on crates.io; one workspace version (ADR-0004 §1).
+spinstack = { version = "=0.1.0", path = "..", features = ["encrypted-file", "keychain-macos"] }
 # Help, subcommands and the `schema` command come from one definition.
 # Default features off: no colour (an agent reads plain text), no
 # terminal-width wrapping (5 more crates).

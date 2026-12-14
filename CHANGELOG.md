@@ -6,6 +6,13 @@ follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Releases
+
+- Both crates are published to crates.io, `spinstack` and `spinstack-cli`
+  (ADR-0005): `spinstack = "0.1"`, `cargo install --locked spinstack-cli`.
+  Publishing a GitHub release publishes them, by trusted publishing.
+- The CLI requires exactly its own version of the library.
+
 ## [0.1.0] - 2026-12-13
 
 The first release. Every method and every command below was run against a

@@ -55,7 +55,7 @@ and the design in
 ## Install
 
 Each release is a version tag, `vX.Y.Z`, shared by the library and the
-command line, with the changes in [CHANGELOG.md](https://github.com/hexbinary/spinstack/blob/main/CHANGELOG.md).
+command line, published on GitHub and on crates.io, with the changes in [CHANGELOG.md](https://github.com/hexbinary/spinstack/blob/main/CHANGELOG.md).
 
 ### The command line
 
@@ -96,7 +96,7 @@ the Keychain; choose Always Allow.
 From source instead, with Rust 1.89 or later:
 
 ```sh
-cargo install --locked --git https://github.com/hexbinary/spinstack --tag v0.1.0 spinstack-cli
+cargo install --locked spinstack-cli    # installs the `spinstack` command
 ```
 
 Logging in the first time needs Peloton's web-app client id and your
@@ -105,9 +105,11 @@ shows where to find both, once.
 
 ### The library
 
+From [crates.io](https://crates.io/crates/spinstack):
+
 ```toml
 [dependencies]
-spinstack = { git = "https://github.com/hexbinary/spinstack", tag = "v0.1.0" }
+spinstack = "0.1"
 tokio = { version = "1", features = ["macros", "rt"] }
 ```
 

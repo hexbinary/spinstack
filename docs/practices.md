@@ -192,9 +192,9 @@ keychain-test`). Windows is not supported yet, so it is not in CI.
 `make check` runs the same steps locally (minus msrv and features), and
 `make linux-check` runs them on Linux in a container (`docs/linux.md`).
 
-## Releases (ADR-0004)
+## Releases (ADR-0004, ADR-0005)
 
-- **GitHub releases, not crates.io.** One version for the library and the
+- **GitHub releases and crates.io.** One version for the library and the
   CLI (`[workspace.package]`), one tag `vX.Y.Z`. Steps:
   `docs/releasing.md`.
 - **A tag makes a draft.** `.github/workflows/release.yml` reruns CI on
@@ -207,8 +207,12 @@ keychain-test`). Windows is not supported yet, so it is not in CI.
 - **Written by hand, not generated.** cargo-dist would rewrite the
   workflow and undo the hardening above (pinned actions, least
   privilege); the workflow uses GitHub's own actions plus the toolchain
-  action CI already uses. release-plz was dropped with crates.io.
-- `publish = false` on both crates; crates.io would be its own decision.
+  action CI already uses. release-plz was dropped in ADR-0004.
+- **Publishing the draft publishes the crates.** `publish.yml` runs
+  `cargo publish` for the library, then the CLI, from the tag, with
+  crates.io trusted publishing (`rust-lang/crates-io-auth-action`, pinned):
+  no crates.io token is stored. The CLI requires exactly its own version of
+  the library (`=X.Y.Z`), which the release workflow checks.
 
 ## API conventions for an HTTP client crate
 

@@ -2,22 +2,23 @@
 
 The `spinstack` command: the spinstack library from a shell, for AI agents
 first and people second. Its design is
-[ADR-0003](../docs/adr/0003-agent-friendly-cli.md).
+[ADR-0003](https://github.com/hexbinary/spinstack/blob/main/docs/adr/0003-agent-friendly-cli.md).
 
 Every action of ADR-0003 is built: login, every read and write,
 `--fields`, paging, `schema`, the local cache, the output formats and the
 exit codes. Every command, each write with its `--dry-run` and its
 `undo`, has been run against a real account on macOS (December 2026).
 Linux is covered by the tests, in CI and in a container
-([docs/linux.md](../docs/linux.md)). Windows is not supported yet.
+([docs/linux.md](https://github.com/hexbinary/spinstack/blob/main/docs/linux.md)). Windows is not supported yet.
 
 Binaries for macOS and Linux are on the
 [releases page](https://github.com/hexbinary/spinstack/releases); how to
 check and install them, and the macOS caveats, are under
-[Install](../README.md#install). Not on crates.io. From source:
+[Install](https://github.com/hexbinary/spinstack#install). From source,
+with Rust 1.89 or later:
 
 ```sh
-cargo install --locked --git https://github.com/hexbinary/spinstack --tag v0.1.0 spinstack-cli
+cargo install --locked spinstack-cli    # installs the `spinstack` command
 cargo run -p spinstack-cli -- --help    # from a checkout
 
 # Once, as a human (the password is asked for without echo):
@@ -68,6 +69,6 @@ spinstack schedule add <ride id> --at 2026-12-14T07:00 --tz America/Toronto
   elsewhere), the cache in `~/Library/Caches/spinstack`
   (`$XDG_CACHE_HOME/spinstack`), or all under `$SPINSTACK_HOME` if set.
 - On Linux the tokens are kept in the encrypted file and the password is
-  never kept (ADR-0003: tokens only); see [docs/linux.md](../docs/linux.md).
+  never kept (ADR-0003: tokens only); see [docs/linux.md](https://github.com/hexbinary/spinstack/blob/main/docs/linux.md).
 - Over ssh the macOS Keychain is locked; log in with `--store encrypted`
   there, or run from the desktop session.

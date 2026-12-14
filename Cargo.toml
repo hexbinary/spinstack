@@ -21,8 +21,8 @@ repository = "https://github.com/hexbinary/spinstack"
 documentation = "https://docs.rs/spinstack"
 keywords = ["peloton", "fitness", "api-client", "cycling"]
 categories = ["api-bindings", "web-programming::http-client"]
-# Released on GitHub, not crates.io (ADR-0004, docs/releasing.md).
-publish = false
+# Published to crates.io from the release tag (ADR-0005, docs/releasing.md).
+publish = ["crates-io"]
 # What a packaged crate contains: the library, its docs and licences.
 # Tests, fixtures, examples and project tooling stay in the repository.
 include = ["/src/**/*.rs", "/README.md", "/CHANGELOG.md", "/LICENSE-APACHE", "/LICENSE-MIT"]

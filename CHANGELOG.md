@@ -6,6 +6,8 @@ follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-14
+
 ### Unattended re-login without the Keychain (ADR-0006)
 
 - Library: `EncryptedPassword` (feature `encrypted-file`), a password
